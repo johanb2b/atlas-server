@@ -46,6 +46,10 @@ class HaloError(Exception):
     def __init__(self, sv, en, status=None):
         super().__init__(sv)
         self.sv, self.en, self.status = sv, en, status
+        self.message = ""
+
+    def not_found(self):
+        return self.status == 404 or "not found" in (self.message or "").lower()
 
     def text(self, lang):
         return self.en if lang == "en" else self.sv
@@ -185,8 +189,16 @@ class Halo:
             if e.code == 404:
                 raise HaloError(f"Hittades inte i HaloPSA (404): {urllib.parse.urlsplit(url).path}",
                                 f"Not found in HaloPSA (404): {urllib.parse.urlsplit(url).path}", 404)
-            raise HaloError(f"HaloPSA svarade med fel {e.code}. {detail[:200]}",
-                            f"HaloPSA responded with error {e.code}. {detail[:200]}", e.code)
+            msg = detail[:200]
+            try:  # Halo skickar ofta ett .NET-undantag som JSON: visa bara meddelandet
+                j = json.loads(detail)
+                msg = str(j.get("Message") or j.get("message") or j.get("error") or msg)[:300]
+            except ValueError:
+                pass
+            err = HaloError(f"HaloPSA svarade med fel {e.code}: {msg}", f"HaloPSA responded with error {e.code}: {msg}",
+                            e.code)
+            err.message = msg
+            raise err
         except urllib.error.URLError as e:
             raise HaloError(f"Kan inte nå HaloPSA på {self.url} ({e.reason}). Kontrollera adressen och att "
                             f"containern når den.",
@@ -260,6 +272,16 @@ class Halo:
 
     def article(self, aid):
         return self.api("GET", f"KBArticle/{int(aid)}", query={"includedetails": "true"})
+
+    def exists(self, aid):
+        """Finns artikeln kvar? Halo svarar 404 eller 400 med Record not found när den saknas."""
+        try:
+            a = self.article(aid)
+            return isinstance(a, dict) and bool(a.get("id"))
+        except HaloError as e:
+            if e.not_found():
+                return False
+            raise
 
     def save_articles(self, articles):
         r = self.api("POST", "KBArticle", articles)

@@ -261,7 +261,14 @@ del mh.articles[first_id]
 r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
            json={"client": CL, "groups": groups, "assign": assign, "publish": ["g1"]})
 x = r.get_json()["results"][0]
-check(x["ok"] and x["id"] != first_id, "borttagen artikel i HaloPSA skapas på nytt")
+check(x["ok"] and x["id"] != first_id and "skapades på nytt" in x["note"],
+      "borttagen artikel i HaloPSA (Record not found) skapas på nytt")
+bad = [dict(groups[0], faqlist={"id": 999, "name": "Borttagen mapp"}), groups[1]]
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
+           json={"client": CL, "groups": bad, "assign": assign, "publish": ["g1"]})
+x = r.get_json()["results"][0]
+check(x["ok"] and "Borttagen mapp" in x["note"] and "Record not found" in x["note"]
+      and mh.posts[-1]["faqlists"] == [{"id": 7, "name": "Servrar"}], "mapp som inte godtas ger mallens mapp och en förklaring")
 r = c.put(f"/api/envs/{eid}/halo", headers=H, json={"client": CL, "groups": [], "assign": {}})
 check(r.status_code == 400, "minst en artikel krävs")
 r = c.post(f"/api/envs/{eid}/halo/publish", headers=H,
