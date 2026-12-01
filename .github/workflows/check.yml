@@ -50,7 +50,7 @@ jobs:
         run: |
           python -c "import glob, server_model as m; s = m.build_server(m.load_raw(open(glob.glob(r'${{ runner.temp }}/as/*.json')[0], 'rb').read())); print('Windows:', s['windows'], s['build'], s['install_type'], s['platform']); print('Tillagda roller:', s['roles_added']); print('Tillagda funktioner:', s['features_added']); [print('TJANST', x['class'], '|', x['name'], '|', x['display_name'], '|', x['company'], '|', x['path'][:110]) for x in s['services_extra']]; print('Fel:', s['errors'])"
       - name: Spara insamlingen från GitHubs server
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: insamling-windows-runner
           path: ${{ runner.temp }}/as/
