@@ -60,3 +60,5 @@ pre.code { background: var(--bezel); color: var(--bezel-text); font: 12.5px/1.6 
 table.data input.title-input { width: 100%; min-width: 320px; height: 34px; font-size: 13.5px; }
 table.data td.check { width: 36px; text-align: center; }
 #halo-card { margin-bottom: 10px; }
+.sub-h { font-size: 15px; margin: 18px 0 6px; }
+table.data select.group-select { height: 34px; min-width: 220px; font-size: 13.5px; }

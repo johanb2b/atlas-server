@@ -132,9 +132,15 @@
         <input type="search" id="halo-client-search" placeholder="Sök kund" data-en-placeholder="Search customer" autocomplete="off"></label>
       <ul class="pick-list" id="halo-client-list" hidden></ul>
       <p class="hint" id="halo-client-chosen"></p>
-      <div class="table-scroll"><table class="data" id="halo-articles"></table></div>
+      <h3 class="sub-h" data-en="Articles">Artiklar</h3>
+      <p class="hint" data-en="Each article becomes one knowledge base article in HaloPSA with the servers placed in it below.">Varje artikel blir en artikel i kunskapsbasen i HaloPSA, med de servrar som placeras i den nedan.</p>
+      <div class="table-scroll"><table class="data" id="halo-groups"></table></div>
+      <div class="actions"><button class="btn small" type="button" id="halo-add" data-en="New article">Ny artikel</button></div>
+      <h3 class="sub-h" data-en="Servers">Servrar</h3>
+      <div class="table-scroll"><table class="data" id="halo-servers"></table></div>
       <div class="actions">
         <button class="btn primary" type="button" id="halo-publish" data-en="Publish">Publicera</button>
+        <button class="btn" type="button" id="halo-save" data-en="Save grouping">Spara grupperingen</button>
         <p class="status" id="halo-pub-status" role="status"></p>
       </div>
       <ul class="import-result" id="halo-result" hidden></ul>

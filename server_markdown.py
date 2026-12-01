@@ -179,3 +179,35 @@ def overview_article_blocks(servers, lang, info, **kw):
         if b["t"] != "toc":
             blocks.append(b)
     return blocks
+
+
+def group_article_blocks(servers, lang, info, show_software=True, show_all_features=True):
+    """En artikel för en grupp servrar: översikt med serverlista och iakttagelser, sedan varje server."""
+    d = D.Doc(lang, info)
+    t = d.t
+    servers = m.sort_servers(servers)
+    d.h1(t("Översikt", "Overview"))
+    d.table([t("Server", "Server"), t("IP-adress", "IP address"), "Windows", t("Roller", "Roles"),
+             t("Beskrivning", "Description")],
+            [[s["name"], D.join(i.split("/")[0] for i in s["ipv4"]),
+              f"{s['windows']} ({s['build']})" if s["build"] else s["windows"],
+              D.join(s["roles_added"]) or t("Inga tillagda", "None added"), s["description"] or s["os_description"]]
+             for s in servers])
+    obs = [o for s in servers for o in m.observations(s, lang)]
+    if obs:
+        order = {"crit": 0, "warn": 1, "info": 2}
+        obs.sort(key=lambda o: (order[o["level"]], o["server"]))
+        d.h2(t("Iakttagelser", "Observations"))
+        d.table([t("Server", "Server"), t("Nivå", "Level"), t("Iakttagelse", "Observation")],
+                [[o["server"], t(*D.LEVELS[o["level"]][:2]), o["text"]] for o in obs])
+    for s in servers:
+        D.server_section(d, s, show_software, show_all_features, top=1)
+    collected = sorted(s["meta"]["collected"][:10] for s in servers if s["meta"]["collected"])
+    where = ", ".join(x for x in (info.get("customer"), info.get("system")) if x)
+    period = ""
+    if collected:
+        period = collected[0] if collected[0] == collected[-1] else f"{collected[0]} {t('till', 'to')} {collected[-1]}"
+    foot = t(f"Insamlat {period} med {D.PRODUCT}", f"Collected {period} with {D.PRODUCT}")
+    foot += f". {t('Miljö', 'Environment')}: {where}." if where else "."
+    d.p(foot, cls="note")
+    return d.blocks
