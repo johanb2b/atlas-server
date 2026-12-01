@@ -265,8 +265,13 @@ Collect-AtlasServer.cmd -ComputerListFile servrar.txt -AskCredential</pre>
       <label class="field"><span>Client Secret</span><input name="client_secret" type="password" maxlength="500" autocomplete="new-password"></label>
     </div>
     <p class="hint" id="halo-secret-hint"></p>
-    <label class="field field-narrow"><span data-en="Template article (ID)">Mallartikel (id)</span><input name="template_id" maxlength="12" inputmode="numeric"></label>
-    <p class="hint" data-en="Create an article in HaloPSA with the Markdown editor, the teams and FAQ list you want, and one allowed customer. Atlas Server copies those settings to every article it creates and replaces the customer.">Skapa en artikel i HaloPSA med editorn Markdown, de team och den FAQ-lista ni vill ha, och en tillåten kund. Atlas Server kopierar de inställningarna till varje artikel den skapar och byter kunden.</p>
+    <div class="field-row">
+      <label class="field field-narrow"><span data-en="Template article (ID)">Mallartikel (id)</span><input name="template_id" maxlength="12" inputmode="numeric"></label>
+      <label class="field"><span data-en="Article format">Artikelformat</span><select name="format">
+        <option value="rich" data-en="Rich text (HTML)">Rich text (HTML)</option>
+        <option value="markdown">Markdown</option></select></label>
+    </div>
+    <p class="hint" data-en="Create an article in HaloPSA with the same editor as the format above (rich text or Markdown), the teams and FAQ list you want, and one allowed customer. Atlas Server copies those settings to every article it creates and replaces the customer.">Skapa en artikel i HaloPSA med samma editor som formatet ovan (rich text eller Markdown), de team och den FAQ-lista ni vill ha, och en tillåten kund. Atlas Server kopierar de inställningarna till varje artikel den skapar och byter kunden.</p>
     <p class="hint" id="halo-template-hint"></p>
     <div class="actions">
       <button class="btn primary" type="submit" data-en="Save and test">Spara och testa</button>

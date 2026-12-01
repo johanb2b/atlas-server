@@ -214,10 +214,11 @@ res = r.get_json()["results"]
 check(r.status_code == 200 and len(res) == 1 and res[0]["ok"] and res[0]["servers"] == ["APP01", "DC01", "FS01"],
       "en sammanslagen artikel med alla tre servrar")
 post = mh.posts[-1]
-md = post["description_markdown"]
-check(post["name"] == "Servrar: Exempel AB, Produktion" and md.startswith("# Översikt")
-      and all(f"\n# {n}\n" in md for n in ("APP01", "DC01", "FS01")) and "\n## Nätverk och DNS\n" in md
-      and "<h1>DC01</h1>" in post["description_html"], "artikeln har översikt och ett avsnitt per server")
+html_ = post["description"]
+check(post["name"] == "Servrar: Exempel AB, Produktion" and html_.startswith("<h1>Översikt</h1>")
+      and html_ == post["description_html"] and "description_markdown" not in post
+      and all(f"<h1>{n}</h1>" in html_ for n in ("APP01", "DC01", "FS01")) and "<h2>Nätverk och DNS</h2>" in html_
+      and 'border="1"' in html_ and "<script" not in html_, "rich-artikel i HTML med översikt och ett avsnitt per server")
 check(post["editor_type"] == 2 and post["teams"] == [{"id": 3, "name": "Servicedesk"}]
       and post["faqlists"] == [{"id": 7, "name": "Servrar"}], "editor, team och FAQ-lista kopieras från mallen")
 check(post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}] and post["showforall"] is False,
@@ -235,7 +236,15 @@ r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
 res2 = {x["key"]: x for x in r.get_json()["results"]}
 check(res2["g1"]["updated"] and res2["g1"]["id"] == first_id and res2["g1"]["servers"] == ["DC01"]
       and not res2["g2"]["updated"] and res2["g2"]["servers"] == ["APP01"], "första artikeln uppdateras, den andra skapas")
-check("FS01" not in json.dumps([p["description_markdown"] for p in mh.posts[-2:]]), "server som inte publiceras kommer inte med")
+check("FS01" not in json.dumps([p["description_html"] for p in mh.posts[-2:]]), "server som inte publiceras kommer inte med")
+r = c.put("/api/halo/settings", json={"format": "markdown"}, headers=H)
+check(r.get_json()["format"] == "markdown", "formatet kan bytas till Markdown")
+c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
+       json={"client": CL, "groups": groups, "assign": assign, "publish": ["g1"]})
+md = mh.posts[-1]["description_markdown"]
+check(md.startswith("# Översikt") and "\n# DC01\n" in md and "\n## Nätverk och DNS\n" in md
+      and mh.posts[-1]["description"] == md, "Markdown-artikel när formatet är Markdown")
+c.put("/api/halo/settings", json={"format": "rich"}, headers=H)
 del mh.articles[first_id]
 r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
            json={"client": CL, "groups": groups, "assign": assign, "publish": ["g1"]})

@@ -4,6 +4,7 @@
 
 ### Nytt
 
+* Artiklarna i HaloPSA skapas som rich text (HTML) som standard, med tabeller med ramar och fetstilta rubrikkolumner. Markdown kan väljas under Inställningar. Mallartikeln ska ha samma editor som det valda formatet.
 * Servrarna grupperas i artiklar i HaloPSA. Från början blir alla servrar i miljön en sammanslagen artikel. Fler artiklar kan läggas till, varje server väljs till en artikel eller till att inte publiceras, och grupperingen sparas per miljö. Artikeln börjar med en översikt över sina servrar och har sedan ett avsnitt per server.
 * Publicering i kunskapsbasen i HaloPSA via API:t. HaloPSA ställs in under Inställningar (adress, tenant, Client ID, Client Secret och en mallartikel). I miljön söker man fram kunden i HaloPSA, sätter titel per artikel och publicerar en översikt och en artikel per server. Editor, team, FAQ-lista och kundåtkomst kopieras från mallartikeln. En ny publicering uppdaterar samma artiklar.
 * Export till Markdown, till exempel för kunskapsbasen i HaloPSA: en zip med hela dokumentet i en fil, en översiktsartikel och en artikel per server med servernamnet som rubrik. Samma innehåll som Word. Knappen Markdown i miljön, eller `--markdown` på kommandoraden.
