@@ -70,7 +70,7 @@ class MockHalo:
             if not authed():
                 return "", 401
             if aid not in self.articles:
-                return "", 404
+                return jsonify(ClassName="System.Exception", Message="Record not found"), 400  # så svarar Halo, inte 404
             return jsonify(self.articles[aid])
 
         @a.post("/api/KBArticle")
@@ -82,7 +82,9 @@ class MockHalo:
                 self.posts.append(art)
                 aid = art.get("id")
                 if aid and aid not in self.articles:
-                    return "", 404
+                    return jsonify(ClassName="System.Exception", Message="Record not found"), 400
+                if any(f.get("id") not in (7, 20, 21, 22) for f in art.get("faqlists") or []):
+                    return jsonify(ClassName="System.Exception", Message="Record not found"), 400
                 if not aid:
                     aid = self.next_id
                     self.next_id += 1

@@ -618,7 +618,8 @@ async function haloEnv(view, id) {
       const out = $("#halo-result", view);
       out.replaceChildren(...r.results.map((x) => el("li", {}, el("span", { class: `dot ${x.ok ? "dot-ok" : "dot-crit"}` }), el("b", { text: x.title }),
         el("span", { text: x.ok ? (x.updated ? L(`Uppdaterad, id ${x.id}`, `Updated, id ${x.id}`) : L(`Skapad, id ${x.id}`, `Created, id ${x.id}`))
-          + (x.servers.length === 1 ? L(", 1 server.", ", 1 server.") : L(`, ${x.servers.length} servrar.`, `, ${x.servers.length} servers.`)) : x.error }))));
+          + (x.servers.length === 1 ? L(", 1 server.", ", 1 server.") : L(`, ${x.servers.length} servrar.`, `, ${x.servers.length} servers.`))
+          + (x.note ? ` ${x.note}` : "") : x.error }))));
       out.hidden = false;
       const bad = r.results.filter((x) => !x.ok).length;
       setStatus(status, bad ? L(`${bad} artiklar misslyckades.`, `${bad} articles failed.`) : L("Klart.", "Done."), bad ? "error" : "ok");

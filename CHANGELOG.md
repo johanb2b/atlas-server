@@ -4,6 +4,7 @@
 
 ### Nytt
 
+* Publiceringen i HaloPSA kontrollerar först att artikeln finns kvar och skapar den annars på nytt. Godtas inte den valda mappen läggs artikeln i mallens mapp och skälet visas. Felmeddelanden från HaloPSA visar bara meddelandet och vad som skickades (artikel, mapp och kund).
 * Rubrikraden och rubrikkolumnen i tabellerna i HaloPSA har mörk text, så att de går att läsa även i mörkt läge.
 * Mapp i kunskapsbasen (FAQ-lista i HaloPSA) väljs per artikel, med hela sökvägen, till exempel Kund / Users. Utan val används mallens mapp.
 * Artiklarna i HaloPSA skapas som rich text (HTML) som standard, med tabeller med ramar och fetstilta rubrikkolumner. Markdown kan väljas under Inställningar. Mallartikeln ska ha samma editor som det valda formatet.

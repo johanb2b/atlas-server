@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import copy
 import hashlib
 import io
 import json
@@ -893,20 +894,34 @@ def env_halo_publish(eid):
             art = halo.article_payload(tpl, g["title"], server_markdown.render(blocks, lang),
                                        server_markdown.render_html(blocks, lang), client, tags, aid=old_id,
                                        fmt=s["format"], faqlist=g.get("faqlist"))
+            note = ""
             try:
+                if art.get("id") and not h.exists(art["id"]):
+                    art.pop("id")  # borttagen i HaloPSA: skapa en ny
+                    note = T(f"Artikel {old_id} fanns inte längre i HaloPSA och skapades på nytt.",
+                             f"Article {old_id} no longer existed in HaloPSA and was created again.")
                 try:
                     r_ = h.save_articles([art])
                 except halo.HaloError as e:
-                    if e.status != 404 or not art.get("id"):
+                    if not (e.not_found() and g.get("faqlist")):
                         raise
-                    art.pop("id")  # borttagen i HaloPSA: skapa en ny
+                    # Den valda mappen godtogs inte: publicera i mallens mapp och säg det.
+                    art["faqlists"] = copy.deepcopy(tpl.get("faqlists") or [])
                     r_ = h.save_articles([art])
+                    note = T(f"Mappen {g['faqlist'].get('name')} (id {g['faqlist']['id']}) godtogs inte av HaloPSA "
+                             f"({e.message}). Artikeln lades i mallens mapp.",
+                             f"HaloPSA did not accept the folder {g['faqlist'].get('name')} (id {g['faqlist']['id']}) "
+                             f"({e.message}). The article was put in the template's folder.")
                 aid = (r_[0] or {}).get("id") if r_ else None
                 g["article_id"], g["published"] = aid, time.strftime("%Y-%m-%d %H:%M")
                 results.append({"key": g["key"], "ok": bool(aid), "id": aid, "updated": bool(art.get("id")),
-                                "title": g["title"], "servers": [x["name"] for x in members]})
+                                "title": g["title"], "servers": [x["name"] for x in members], "note": note})
             except halo.HaloError as e:
-                results.append({"key": g["key"], "ok": False, "title": g["title"], "error": e.text(ui_lang())})
+                sent = T(f" Skickat: artikel-id {art.get('id') or 'ny'}, mapp {[f.get('id') for f in art.get('faqlists') or []]}, "
+                         f"kund {client['id']}.",
+                         f" Sent: article id {art.get('id') or 'new'}, folder {[f.get('id') for f in art.get('faqlists') or []]}, "
+                         f"customer {client['id']}.")
+                results.append({"key": g["key"], "ok": False, "title": g["title"], "error": e.text(ui_lang()) + sent})
     except halo.HaloError as e:
         return halo_err(e)
     saved = read_json(p / "halo.json", {})
