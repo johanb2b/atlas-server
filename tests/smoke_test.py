@@ -8,6 +8,7 @@ Röktest för Atlas Server: modellen, Word, Excel, kommandoraden och webben med 
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import zipfile
@@ -218,7 +219,8 @@ html_ = post["description"]
 check(post["name"] == "Servrar: Exempel AB, Produktion" and html_.startswith("<h1>Översikt</h1>")
       and html_ == post["description_html"] and "description_markdown" not in post
       and all(f"<h1>{n}</h1>" in html_ for n in ("APP01", "DC01", "FS01")) and "<h2>Nätverk och DNS</h2>" in html_
-      and 'border="1"' in html_ and "<script" not in html_, "rich-artikel i HTML med översikt och ett avsnitt per server")
+      and 'border="1"' in html_ and "<script" not in html_
+      and all("color:#1f2933" in x for x in re.findall(r'<t[dh] style="[^"]*background[^"]*"', html_)), "rich-artikel i HTML med översikt och ett avsnitt per server")
 check(post["editor_type"] == 2 and post["teams"] == [{"id": 3, "name": "Servicedesk"}]
       and post["faqlists"] == [{"id": 7, "name": "Servrar"}], "editor, team och FAQ-lista kopieras från mallen")
 check(post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}] and post["showforall"] is False,

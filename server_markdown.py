@@ -132,14 +132,14 @@ TD = "border:1px solid #d0d7de;padding:4px 8px;vertical-align:top;text-align:lef
 def html_table(cols, rows, head=True, kv=False):
     out = ['<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;margin:0 0 12px 0">']
     if head:
-        out.append("<thead><tr>" + "".join(f'<th style="{TD};background:#eef2f5">{_h(c)}</th>' for c in cols)
+        out.append("<thead><tr>" + "".join(f'<th style="{TD};background:#eef2f5;color:#1f2933">{_h(c)}</th>' for c in cols)
                    + "</tr></thead>")
     out.append("<tbody>")
     for r in rows:
         cells = []
         for i, v in enumerate(r):
             if kv and i == 0:
-                cells.append(f'<td style="{TD};background:#f6f8fa;font-weight:bold;white-space:nowrap">{_h(v)}</td>')
+                cells.append(f'<td style="{TD};background:#f6f8fa;color:#1f2933;font-weight:bold;white-space:nowrap">{_h(v)}</td>')
             else:
                 cells.append(f'<td style="{TD}">{_h(v)}</td>')
         out.append("<tr>" + "".join(cells) + "</tr>")
