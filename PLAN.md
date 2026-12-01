@@ -35,6 +35,11 @@ Gjorda utan att fråga. Ändra gärna.
 
 Antaganden: rollen i titeln är serverns beskrivning från webben, annars tillagda roller, annars domänrollen. FQDN skrivs med små bokstäver. Användarnamn och lösenord är tomma. UUID räknas fram ur miljö och servernamn, så att en ny import uppdaterar posterna.
 
+## Export till Markdown (Claude, klar 2026-12-01)
+
+- [x] Zip med hela dokumentet, översikt och en artikel per server, i webben och på kommandoraden. Byggs från samma block som Word.
+- [ ] Kontrollera hur tabellerna ser ut i kunskapsbasen i HaloPSA. Renderar den inte Markdown kan en HTML-variant behövas.
+
 ## Fas 2: Kontroll mot riktiga servrar (Johan, sedan Claude)
 
 - [ ] Kör insamlaren lokalt på en ny Windows Server 2022 eller 2025 och importera filen.
