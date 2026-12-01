@@ -880,7 +880,8 @@ def env_halo_publish(eid):
             blocks = server_markdown.group_article_blocks(members, lang, info_, **opts)
             old_id = g.get("article_id") if same_client else None
             art = halo.article_payload(tpl, g["title"], server_markdown.render(blocks, lang),
-                                       server_markdown.render_html(blocks, lang), client, tags, aid=old_id)
+                                       server_markdown.render_html(blocks, lang), client, tags, aid=old_id,
+                                       fmt=s["format"])
             try:
                 try:
                     r_ = h.save_articles([art])

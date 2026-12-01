@@ -36,7 +36,8 @@ from pathlib import Path
 TIMEOUT = 20
 ENV = {"url": "HALO_URL", "tenant": "HALO_TENANT", "client_id": "HALO_CLIENT_ID",
        "client_secret": "HALO_CLIENT_SECRET", "template_id": "HALO_TEMPLATE_ID"}
-FIELDS = ("url", "tenant", "client_id", "client_secret", "scope", "template_id")
+FIELDS = ("url", "tenant", "client_id", "client_secret", "scope", "template_id", "format")
+FORMATS = ("rich", "markdown")
 TEMPLATE_KEYS = ("editor_type", "type", "teams", "faqlists", "showforall", "owners", "pdftemplate_id")
 
 
@@ -71,6 +72,7 @@ class Settings:
                 out[k] = os.environ[env].strip()
                 out["locked"].append(k)
         out["scope"] = out["scope"] or "all"
+        out["format"] = out["format"] if out["format"] in FORMATS else "rich"
         out["url"] = out["url"].rstrip("/")
         return out
 
@@ -80,7 +82,7 @@ class Settings:
         tpl = s["template"]
         return {
             "url": s["url"], "tenant": s["tenant"], "client_id": s["client_id"], "scope": s["scope"],
-            "template_id": s["template_id"], "has_secret": bool(s["client_secret"]), "locked": s["locked"],
+            "template_id": s["template_id"], "format": s["format"], "has_secret": bool(s["client_secret"]), "locked": s["locked"],
             "configured": configured(s),
             "template": {"name": tpl.get("name", ""), "editor_type": tpl.get("editor_type"),
                          "has_client_access": bool(tpl.get("kbentryclientaccess")), "checked": tpl.get("checked", "")},
@@ -96,6 +98,8 @@ class Settings:
             for k in ("url", "tenant", "client_id", "scope", "template_id"):
                 if k in data:
                     new[k] = str(data.get(k) or "").strip()[:300]
+            if data.get("format") in FORMATS:
+                new["format"] = data["format"]
             if data.get("client_secret"):
                 new["client_secret"] = str(data["client_secret"]).strip()[:500]
             if data.get("clear_secret"):
@@ -288,17 +292,18 @@ def client_access(tpl, client):
     return [entry]
 
 
-def article_payload(tpl, title, markdown, html, client, tags, review_days=365, aid=None):
+def article_payload(tpl, title, markdown, html, client, tags, review_days=365, aid=None, fmt="rich"):
     a = {k: copy.deepcopy(tpl[k]) for k in TEMPLATE_KEYS if k in tpl}
     a.update({
         "name": title[:250],
-        "description": markdown,
-        "description_markdown": markdown,
+        "description": html if fmt == "rich" else markdown,
         "description_html": html,
         "tag_string": tags,
         "inactive": False,
         "next_review_date": (dt.date.today() + dt.timedelta(days=review_days)).isoformat() + "T00:00:00",
     })
+    if fmt == "markdown":
+        a["description_markdown"] = markdown
     if client:
         access = client_access(tpl, client)
         if access is not None:

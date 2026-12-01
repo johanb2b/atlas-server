@@ -44,6 +44,7 @@ Antaganden: rollen i titeln är serverns beskrivning från webben, annars tillag
 
 - [x] Inställningar för HaloPSA i webben, med test av anslutningen och inläsning av mallartikeln.
 - [x] Kundsök, egna titlar och publicering. Ny publicering uppdaterar samma artiklar.
+- [x] Rich text (HTML) som standard, Markdown som val (2026-12-01).
 - [x] Servrar grupperas i artiklar (2026-12-01): från början en sammanslagen artikel, fler kan läggas till och varje server väljs till en artikel eller till att inte publiceras.
 - [x] Simulator i `tests/mock_halo.py` och test i röktestet.
 - [ ] Kontrollera mot riktig HaloPSA (Johan): att editorn blir Markdown, att kundåtkomsten blir rätt och att tabellerna visas. Strukturen i `kbentryclientaccess` i simulatorn är påhittad och ska bytas mot den från en riktig mallartikel.

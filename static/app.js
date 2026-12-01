@@ -436,6 +436,7 @@ async function haloSettings(view) {
   const f = $("#halo-form", view);
   const status = $("#halo-status", view);
   function fill(s) {
+    f.format.value = s.format || "rich";
     for (const k of ["url", "tenant", "client_id", "scope", "template_id"]) {
       f[k].value = s[k] || "";
       f[k].disabled = (s.locked || []).includes(k);
@@ -459,7 +460,7 @@ async function haloSettings(view) {
     ev.preventDefault();
     setStatus(status, L("Testar anslutningen …", "Testing the connection …"));
     try {
-      const b = { test: true };
+      const b = { test: true, format: f.format.value };
       for (const k of ["url", "tenant", "client_id", "scope", "template_id", "client_secret"]) if (!f[k].disabled) b[k] = f[k].value;
       if (!b.client_secret) delete b.client_secret;
       const s = await api("api/halo/settings", { method: "PUT", body: b });

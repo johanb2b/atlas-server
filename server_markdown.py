@@ -126,16 +126,23 @@ def _h(v):
     return escape("" if v is None else str(v)).replace("\n", "<br>")
 
 
-def html_table(cols, rows, head=True):
-    out = ['<table style="border-collapse:collapse">']
+TD = "border:1px solid #d0d7de;padding:4px 8px;vertical-align:top;text-align:left"
+
+
+def html_table(cols, rows, head=True, kv=False):
+    out = ['<table border="1" cellpadding="4" cellspacing="0" style="border-collapse:collapse;margin:0 0 12px 0">']
     if head:
-        out.append("<thead><tr>" + "".join(
-            f'<th style="text-align:left;border-bottom:1px solid #ccc;padding:3px 8px">{_h(c)}</th>' for c in cols)
-            + "</tr></thead>")
+        out.append("<thead><tr>" + "".join(f'<th style="{TD};background:#eef2f5">{_h(c)}</th>' for c in cols)
+                   + "</tr></thead>")
     out.append("<tbody>")
     for r in rows:
-        out.append("<tr>" + "".join(f'<td style="padding:3px 8px;vertical-align:top">{_h(v)}</td>' for v in r)
-                   + "</tr>")
+        cells = []
+        for i, v in enumerate(r):
+            if kv and i == 0:
+                cells.append(f'<td style="{TD};background:#f6f8fa;font-weight:bold;white-space:nowrap">{_h(v)}</td>')
+            else:
+                cells.append(f'<td style="{TD}">{_h(v)}</td>')
+        out.append("<tr>" + "".join(cells) + "</tr>")
     out.append("</tbody></table>")
     return "".join(out)
 
@@ -151,7 +158,7 @@ def render_html(blocks, lang, shift=0):
             out.append(f"<p><em>{_h(b['text'])}</em></p>" if b.get("cls") == "note" else f"<p>{_h(b['text'])}</p>")
         elif k == "kv":
             if b["pairs"]:
-                out.append(html_table(["", ""], b["pairs"], head=False))
+                out.append(html_table(["", ""], b["pairs"], head=False, kv=True))
         elif k == "table":
             out.append(html_table(b["cols"], b["rows"]) if b["rows"] else f"<p><em>{_h(b['empty'])}</em></p>")
     return "\n".join(out)
