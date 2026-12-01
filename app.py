@@ -755,13 +755,45 @@ def halo_clients():
         return halo_err(e)
 
 
-def halo_titles(servers, lang, env):
-    """Förslag på titlar: samma som i KeePass, och en för översikten."""
-    name = ", ".join(x for x in (env.get("customer"), env.get("name")) if x)
-    out = [{"key": "_overview", "server": "", "default": T(f"Serveröversikt: {name}", f"Server overview: {name}")}]
-    for s in model.sort_servers(servers):
-        out.append({"key": s["name"], "server": s["name"], "default": server_keepass.title(s, lang)})
-    return out
+def halo_state(p, env, servers):
+    """Grupperna (en artikel per grupp) och vilken grupp varje server hör till.
+
+    Från början finns en grupp med alla servrar. Nya servrar hamnar i den första gruppen.
+    En server med gruppen "" publiceras inte.
+    """
+    st = read_json(p / "halo.json", {})
+    groups = [g for g in st.get("groups") or [] if isinstance(g, dict) and g.get("key")]
+    if not groups:
+        name = ", ".join(x for x in (env.get("customer"), env.get("name")) if x)
+        groups = [{"key": "g1", "title": T(f"Servrar: {name}", f"Servers: {name}") if name else T("Servrar", "Servers")}]
+    keys = {g["key"] for g in groups}
+    assign = {k: v for k, v in (st.get("assign") or {}).items() if v == "" or v in keys}
+    for s in servers:
+        assign.setdefault(s["name"], groups[0]["key"])
+    return {"client": st.get("client"), "groups": groups,
+            "assign": {s["name"]: assign[s["name"]] for s in servers}}
+
+
+def clean_groups(b, servers):
+    groups, seen = [], set()
+    for g in b.get("groups") or []:
+        if not isinstance(g, dict):
+            continue
+        key = re.sub(r"[^a-z0-9]", "", str(g.get("key") or "").lower())[:20]
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out = {"key": key, "title": clean_text(g.get("title"), 250)}
+        for k in ("article_id", "published"):
+            if g.get(k):
+                out[k] = g[k]
+        groups.append(out)
+    names = {s["name"] for s in servers}
+    assign = {}
+    for k, v in (b.get("assign") or {}).items():
+        if str(k).upper() in names:
+            assign[str(k).upper()] = v if v in seen else ""
+    return groups[:50], assign
 
 
 @app.get("/api/envs/<eid>/halo")
@@ -770,14 +802,40 @@ def env_halo(eid):
     if not p:
         return err(T("Miljön finns inte.", "The environment does not exist."), 404)
     env = read_json(p / "env.json", {})
-    state = read_json(p / "halo.json", {})
-    saved = state.get("articles") or {}
-    rows = []
-    for r in halo_titles(built_servers(p, env, ui_lang()), ui_lang(), env):
-        old = saved.get(r["key"]) or {}
-        rows.append(dict(r, title=old.get("title") or r["default"], article_id=old.get("id"),
-                         published=old.get("published", "")))
-    return jsonify(client=state.get("client"), articles=rows, settings=HALO.public())
+    servers = model.sort_servers(built_servers(p, env, ui_lang()))
+    st = halo_state(p, env, servers)
+    rows = [{"name": s["name"], "description": s["description"] or s["os_description"],
+             "roles": s["roles_added"], "group": st["assign"][s["name"]]} for s in servers]
+    return jsonify(client=st["client"], groups=st["groups"], servers=rows, settings=HALO.public())
+
+
+@app.put("/api/envs/<eid>/halo")
+def put_env_halo(eid):
+    """Sparar grupperna och kunden utan att publicera."""
+    p = env_dir(eid)
+    if not p:
+        return err(T("Miljön finns inte.", "The environment does not exist."), 404)
+    env = read_json(p / "env.json", {})
+    servers = built_servers(p, env, ui_lang())
+    old = halo_state(p, env, servers)
+    b = body()
+    groups, assign = clean_groups(b, servers)
+    if not groups:
+        return err(T("Det måste finnas minst en artikel.", "There must be at least one article."))
+    prev = {g["key"]: g for g in old["groups"]}
+    for g in groups:  # id och publiceringstid kommer från servern, inte från webbläsaren
+        g.pop("article_id", None)
+        g.pop("published", None)
+        for k in ("article_id", "published"):
+            if prev.get(g["key"], {}).get(k):
+                g[k] = prev[g["key"]][k]
+    c = b.get("client") if isinstance(b.get("client"), dict) else old["client"]
+    client = {"id": int(c["id"]), "name": clean_text(c.get("name"), 200)} \
+        if c and str(c.get("id", "")).isdigit() else None
+    prev_file = read_json(p / "halo.json", {})
+    write_json(p / "halo.json", {"client": client, "groups": groups, "assign": assign,
+                                 "published_client": prev_file.get("published_client")})
+    return env_halo(eid)
 
 
 @app.post("/api/envs/<eid>/halo/publish")
@@ -786,67 +844,68 @@ def env_halo_publish(eid):
     if not p:
         return err(T("Miljön finns inte.", "The environment does not exist."), 404)
     b = body()
-    c = b.get("client") if isinstance(b.get("client"), dict) else None
-    if not c or not str(c.get("id", "")).isdigit():
+    r = put_env_halo(eid)
+    if isinstance(r, tuple):
+        return r
+    env = read_json(p / "env.json", {})
+    lang = request.args.get("lang") if request.args.get("lang") in model.LANGS else ui_lang()
+    servers = {x["name"]: x for x in built_servers(p, env, lang)}
+    st = halo_state(p, env, list(servers.values()))
+    client = st["client"]
+    if not client:
         return err(T("Välj en kund i HaloPSA.", "Choose a customer in HaloPSA."))
-    client = {"id": int(c["id"]), "name": clean_text(c.get("name"), 200)}
-    wanted = {str(a.get("key")): clean_text(a.get("title"), 250) for a in b.get("articles") or []
-              if isinstance(a, dict) and a.get("publish")}
-    if not wanted:
-        return err(T("Välj minst en artikel.", "Choose at least one article."))
-    if any(not t for t in wanted.values()):
-        return err(T("Alla valda artiklar måste ha en titel.", "All chosen articles need a title."))
+    wanted = set(str(k) for k in b.get("publish") or [])
+    todo = []
+    for g in st["groups"]:
+        members = [servers[n] for n, k in st["assign"].items() if k == g["key"] and n in servers]
+        if g["key"] in wanted and members:
+            if not g.get("title"):
+                return err(T("Alla artiklar som publiceras måste ha en titel.", "All published articles need a title."))
+            todo.append((g, members))
+    if not todo:
+        return err(T("Välj minst en artikel med servrar.", "Choose at least one article with servers."))
     s = HALO.load()
     tpl = s.get("template") or {}
     if not tpl:
         return err(T("Läs in mallartikeln under Inställningar först, så att editor, team och kundåtkomst blir rätt.",
                      "Read the template article under Settings first, so that editor, team and customer access are right."))
-    lang = request.args.get("lang") if request.args.get("lang") in model.LANGS else ui_lang()
-    env = read_json(p / "env.json", {})
-    servers = {x["name"]: x for x in built_servers(p, env, lang)}
     opts = {"show_software": env.get("show_software", True), "show_all_features": env.get("show_all_features", True)}
     info_ = server_docx.default_info(lang, customer=env.get("customer"), system=env.get("name"))
-    state = read_json(p / "halo.json", {})
-    saved = state.get("articles") or {}
-    same_client = (state.get("client") or {}).get("id") == client["id"]
+    same_client = (read_json(p / "halo.json", {}).get("published_client") or {}).get("id") == client["id"]
     tags = ", ".join(x for x in ("Atlas Server", env.get("customer"), env.get("name")) if x)
-    payload, keys = [], []
-    for key, title in wanted.items():
-        if key == "_overview":
-            blocks = server_markdown.overview_article_blocks(list(servers.values()), lang, info_, **opts)
-        elif key in servers:
-            blocks = server_markdown.server_article_blocks(servers[key], lang, info_, **opts)
-        else:
-            continue
-        old_id = (saved.get(key) or {}).get("id") if same_client else None
-        payload.append(halo.article_payload(
-            tpl, title, server_markdown.render(blocks, lang), server_markdown.render_html(blocks, lang),
-            client, tags, aid=old_id))
-        keys.append(key)
+    results = []
     try:
         h = halo.Halo(s)
-        results = []
-        # En i taget, så att ett fel på en artikel inte stoppar de andra och id kan knytas till rätt server.
-        for key, art in zip(keys, payload):
+        for g, members in todo:
+            blocks = server_markdown.group_article_blocks(members, lang, info_, **opts)
+            old_id = g.get("article_id") if same_client else None
+            art = halo.article_payload(tpl, g["title"], server_markdown.render(blocks, lang),
+                                       server_markdown.render_html(blocks, lang), client, tags, aid=old_id)
             try:
-                r = h.save_articles([art])
-                aid = (r[0] or {}).get("id") if r else None
-                saved[key] = {"id": aid, "title": art["name"], "published": time.strftime("%Y-%m-%d %H:%M")}
-                results.append({"key": key, "ok": bool(aid), "id": aid, "updated": bool(art.get("id")),
-                                "title": art["name"]})
+                try:
+                    r_ = h.save_articles([art])
+                except halo.HaloError as e:
+                    if e.status != 404 or not art.get("id"):
+                        raise
+                    art.pop("id")  # borttagen i HaloPSA: skapa en ny
+                    r_ = h.save_articles([art])
+                aid = (r_[0] or {}).get("id") if r_ else None
+                g["article_id"], g["published"] = aid, time.strftime("%Y-%m-%d %H:%M")
+                results.append({"key": g["key"], "ok": bool(aid), "id": aid, "updated": bool(art.get("id")),
+                                "title": g["title"], "servers": [x["name"] for x in members]})
             except halo.HaloError as e:
-                if e.status == 404 and art.get("id"):
-                    # Artikeln har tagits bort i HaloPSA: skapa en ny.
-                    art.pop("id")
-                    r = h.save_articles([art])
-                    aid = (r[0] or {}).get("id") if r else None
-                    saved[key] = {"id": aid, "title": art["name"], "published": time.strftime("%Y-%m-%d %H:%M")}
-                    results.append({"key": key, "ok": bool(aid), "id": aid, "updated": False, "title": art["name"]})
-                else:
-                    results.append({"key": key, "ok": False, "title": art["name"], "error": e.text(ui_lang())})
+                results.append({"key": g["key"], "ok": False, "title": g["title"], "error": e.text(ui_lang())})
     except halo.HaloError as e:
         return halo_err(e)
-    write_json(p / "halo.json", {"client": client, "articles": saved})
+    saved = read_json(p / "halo.json", {})
+    by_key = {g["key"]: g for g in st["groups"]}
+    for g in saved.get("groups") or []:
+        if g["key"] in by_key:
+            for k in ("article_id", "published"):
+                if by_key[g["key"]].get(k):
+                    g[k] = by_key[g["key"]][k]
+    saved["published_client"] = client
+    write_json(p / "halo.json", saved)
     return jsonify(results=results, url=s["url"])
 
 

@@ -204,40 +204,49 @@ check(pub["template"]["name"] == "Mall för Atlas Server" and pub["template"]["h
 check(oct((TMP / "data" / "halo.json").stat().st_mode)[-3:] == "600", "halo.json är bara läsbar för appen")
 r = c.get("/api/halo/clients?search=exempel")
 check([x["name"] for x in r.get_json()["clients"]] == ["Exempel AB", "Exempel Bygg AB"], "kundsök i HaloPSA")
-arts = c.get(f"/api/envs/{eid}/halo").get_json()["articles"]
-check([a["key"] for a in arts] == ["_overview", "APP01", "DC01", "FS01"]
-      and arts[2]["title"] == "DC01: dc01.exempel.local Domänkontrollant", "artiklar med föreslagna titlar")
-sel = [{"key": a["key"], "title": a["title"], "publish": a["key"] in ("_overview", "DC01")} for a in arts]
-sel[2]["title"] = "DC01 Domänkontrollant"
-r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
-           headers=H)
+st = c.get(f"/api/envs/{eid}/halo").get_json()
+check([g["key"] for g in st["groups"]] == ["g1"] and st["groups"][0]["title"] == "Servrar: Exempel AB, Produktion"
+      and {x["group"] for x in st["servers"]} == {"g1"}, "från början en artikel med alla servrar")
+CL = {"id": 12, "name": "Exempel AB"}
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H, json={
+    "client": CL, "groups": st["groups"], "assign": {x["name"]: "g1" for x in st["servers"]}, "publish": ["g1"]})
 res = r.get_json()["results"]
-check(r.status_code == 200 and len(res) == 2 and all(x["ok"] and not x["updated"] for x in res), "två artiklar skapas")
-dc_post = [p for p in mh.posts if p["name"] == "DC01 Domänkontrollant"][0]
-check(dc_post["editor_type"] == 2 and dc_post["teams"] == [{"id": 3, "name": "Servicedesk"}]
-      and dc_post["faqlists"] == [{"id": 7, "name": "Servrar"}], "editor, team och FAQ-lista kopieras från mallen")
-check(dc_post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}] and dc_post["showforall"] is False,
+check(r.status_code == 200 and len(res) == 1 and res[0]["ok"] and res[0]["servers"] == ["APP01", "DC01", "FS01"],
+      "en sammanslagen artikel med alla tre servrar")
+post = mh.posts[-1]
+md = post["description_markdown"]
+check(post["name"] == "Servrar: Exempel AB, Produktion" and md.startswith("# Översikt")
+      and all(f"\n# {n}\n" in md for n in ("APP01", "DC01", "FS01")) and "\n## Nätverk och DNS\n" in md
+      and "<h1>DC01</h1>" in post["description_html"], "artikeln har översikt och ett avsnitt per server")
+check(post["editor_type"] == 2 and post["teams"] == [{"id": 3, "name": "Servicedesk"}]
+      and post["faqlists"] == [{"id": 7, "name": "Servrar"}], "editor, team och FAQ-lista kopieras från mallen")
+check(post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}] and post["showforall"] is False,
       "kundåtkomsten byts till vald kund")
-check("## Nätverk och DNS" in dc_post["description_markdown"] and "<h2>Nätverk och DNS</h2>" in dc_post["description_html"]
-      and not dc_post["description_markdown"].startswith("# DC01"), "artikeln har Markdown och HTML utan dubbel titel")
-check("Atlas Server" in dc_post["tag_string"] and dc_post["next_review_date"] > "2027", "taggar och granskningsdatum")
-first_id = res[1]["id"]
-r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
-           headers=H)
-res2 = r.get_json()["results"]
-check(all(x["updated"] for x in res2) and res2[1]["id"] == first_id and len(mh.articles) == 3,
-      "ny publicering uppdaterar samma artiklar")
+check("Atlas Server" in post["tag_string"] and post["next_review_date"] > "2027", "taggar och granskningsdatum")
+first_id = res[0]["id"]
+groups = [{"key": "g1", "title": "Domänkontrollanter"}, {"key": "g2", "title": "Applikationsservrar"}]
+assign = {"DC01": "g1", "APP01": "g2", "FS01": ""}
+r = c.put(f"/api/envs/{eid}/halo", headers=H, json={"client": CL, "groups": groups, "assign": assign})
+st = r.get_json()
+check(r.status_code == 200 and {x["name"]: x["group"] for x in st["servers"]} == assign
+      and st["groups"][0].get("article_id") == first_id, "grupperingen sparas och behåller artikelns id")
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
+           json={"client": CL, "groups": groups, "assign": assign, "publish": ["g1", "g2"]})
+res2 = {x["key"]: x for x in r.get_json()["results"]}
+check(res2["g1"]["updated"] and res2["g1"]["id"] == first_id and res2["g1"]["servers"] == ["DC01"]
+      and not res2["g2"]["updated"] and res2["g2"]["servers"] == ["APP01"], "första artikeln uppdateras, den andra skapas")
+check("FS01" not in json.dumps([p["description_markdown"] for p in mh.posts[-2:]]), "server som inte publiceras kommer inte med")
 del mh.articles[first_id]
-r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
-           headers=H)
-check(r.get_json()["results"][1]["ok"] and r.get_json()["results"][1]["id"] != first_id,
-      "borttagen artikel i HaloPSA skapas på nytt")
-arts = c.get(f"/api/envs/{eid}/halo").get_json()
-check(arts["client"]["name"] == "Exempel AB" and arts["articles"][2]["title"] == "DC01 Domänkontrollant",
-      "vald kund och egna titlar sparas")
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,
+           json={"client": CL, "groups": groups, "assign": assign, "publish": ["g1"]})
+x = r.get_json()["results"][0]
+check(x["ok"] and x["id"] != first_id, "borttagen artikel i HaloPSA skapas på nytt")
+r = c.put(f"/api/envs/{eid}/halo", headers=H, json={"client": CL, "groups": [], "assign": {}})
+check(r.status_code == 400, "minst en artikel krävs")
+r = c.post(f"/api/envs/{eid}/halo/publish", headers=H,
+           json={"client": CL, "groups": groups, "assign": {"DC01": "", "APP01": "", "FS01": ""}, "publish": ["g1"]})
+check(r.status_code == 400, "artikel utan servrar publiceras inte")
 check(mh.token_calls == 2, "token återanvänds i stället för att hämtas vid varje anrop")
-r = c.post(f"/api/envs/{eid}/halo/publish", json={"articles": sel}, headers=H)
-check(r.status_code == 400, "publicering utan kund nekas")
 mh.stop()
 
 r = c.get(f"/api/envs/{eid}/export/zip")

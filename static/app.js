@@ -479,30 +479,83 @@ async function haloEnv(view, id) {
   const card = $("#halo-card", view);
   let state = null;
   let client = null;
+  let groups = [];
+  let assign = {};
   const list = $("#halo-client-list", view);
   const search = $("#halo-client-search", view);
-  async function load() {
-    state = await api(`api/envs/${id}/halo`);
+  const status = $("#halo-pub-status", view);
+
+  async function load(data) {
+    state = data || await api(`api/envs/${id}/halo`);
     const ok = state.settings.configured;
     $("#halo-missing", view).hidden = ok;
     $("#halo-body", view).hidden = !ok;
     client = state.client;
+    groups = state.groups.map((g) => Object.assign({ publish: true }, g));
+    assign = Object.fromEntries(state.servers.map((s) => [s.name, s.group]));
     showClient();
-    const t = $("#halo-articles", view);
-    table(t, [{ label: "" }, { label: L("Artikel", "Article") }, { label: L("Titel i HaloPSA", "Title in HaloPSA") }, { label: L("Publicerad", "Published") }],
-      state.articles.map((a) => [
-        el("input", { type: "checkbox", "data-key": a.key, checked: true, "aria-label": a.server || L("Översikt", "Overview") }),
-        a.server || L("Översikt", "Overview"),
-        el("input", { class: "title-input", "data-title": a.key, value: a.title, maxlength: "250" }),
-        a.article_id ? `${a.published} (id ${a.article_id})` : "",
-      ]));
-    for (const td of $$("tbody tr td:first-child", t)) td.className = "check";
+    render();
   }
+
+  function count(key) { return Object.values(assign).filter((k) => k === key).length; }
+
+  function render() {
+    table($("#halo-groups", view), [{ label: L("Publicera", "Publish") }, { label: L("Titel i HaloPSA", "Title in HaloPSA") },
+      { label: L("Servrar", "Servers"), num: true }, { label: L("Publicerad", "Published") }, { label: "" }],
+    groups.map((g) => [
+      el("input", { type: "checkbox", checked: g.publish && count(g.key) > 0, disabled: count(g.key) === 0,
+        "aria-label": L("Publicera", "Publish"), onchange: (e) => { g.publish = e.target.checked; } }),
+      el("input", { class: "title-input", value: g.title, maxlength: "250", placeholder: L("Titel", "Title"),
+        oninput: (e) => { g.title = e.target.value; relabel(); } }),
+      String(count(g.key)),
+      g.article_id ? `${g.published} (id ${g.article_id})` : "",
+      groups.length > 1 ? el("button", { class: "link danger", type: "button", text: L("Ta bort", "Remove"), onclick: () => {
+        const first = groups.find((x) => x !== g);
+        for (const n of Object.keys(assign)) if (assign[n] === g.key) assign[n] = first.key;
+        groups = groups.filter((x) => x !== g);
+        render();
+      } }) : "",
+    ]));
+    for (const td of $$("#halo-groups tbody tr td:first-child", view)) td.className = "check";
+    table($("#halo-servers", view), [{ label: L("Server", "Server") }, { label: L("Beskrivning", "Description") },
+      { label: L("Roller", "Roles") }, { label: L("Artikel", "Article") }],
+    state.servers.map((s) => {
+      const sel = el("select", { class: "group-select", "data-server": s.name, "aria-label": L(`Artikel för ${s.name}`, `Article for ${s.name}`),
+        onchange: (e) => { assign[s.name] = e.target.value; render(); } });
+      fillSelect(sel, assign[s.name]);
+      return [s.name, s.description, s.roles.join(", "), sel];
+    }));
+  }
+
+  function fillSelect(sel, value) {
+    sel.replaceChildren(...groups.map((g, i) => el("option", { value: g.key, text: g.title || L(`Artikel ${i + 1}`, `Article ${i + 1}`) })),
+      el("option", { value: "", text: L("Publiceras inte", "Not published") }));
+    sel.value = value ?? "";
+  }
+
+  function relabel() {
+    for (const sel of $$(".group-select", view)) fillSelect(sel, sel.value);
+  }
+
   function showClient() {
     $("#halo-client-chosen", view).textContent = client
       ? L(`Vald kund: ${client.name}. Sök för att byta.`, `Chosen customer: ${client.name}. Search to change.`)
       : L("Ingen kund vald.", "No customer chosen.");
   }
+
+  function payload() {
+    return { client, groups: groups.map((g) => ({ key: g.key, title: g.title })), assign };
+  }
+
+  $("#halo-add", view).addEventListener("click", () => {
+    let n = groups.length + 1;
+    while (groups.some((g) => g.key === `g${n}`)) n++;
+    groups.push({ key: `g${n}`, title: "", publish: true });
+    render();
+    const inputs = $$("#halo-groups .title-input", view);
+    inputs[inputs.length - 1].focus();
+  });
+
   let timer = null;
   search.addEventListener("input", () => {
     clearTimeout(timer);
@@ -521,19 +574,26 @@ async function haloEnv(view, id) {
       }
     }, 300);
   });
+
+  $("#halo-save", view).addEventListener("click", async () => {
+    try {
+      await load(await api(`api/envs/${id}/halo`, { method: "PUT", body: payload() }));
+      setStatus(status, L("Grupperingen är sparad.", "The grouping is saved."), "ok");
+    } catch (e) { setStatus(status, e.message, "error"); }
+  });
+
   $("#halo-publish", view).addEventListener("click", async () => {
-    const status = $("#halo-pub-status", view);
     if (!client) { setStatus(status, L("Välj en kund först.", "Choose a customer first."), "error"); return; }
-    const articles = $$("[data-key]", view).map((c) => ({ key: c.dataset.key, publish: c.checked,
-      title: $(`[data-title="${CSS.escape(c.dataset.key)}"]`, view).value }));
+    const publish = groups.filter((g) => g.publish && count(g.key) > 0).map((g) => g.key);
     const btn = $("#halo-publish", view);
     btn.disabled = true;
     setStatus(status, L("Publicerar …", "Publishing …"));
     try {
-      const r = await api(`api/envs/${id}/halo/publish?lang=${$("#doc-lang", view).value}`, { method: "POST", body: { client, articles } });
+      const r = await api(`api/envs/${id}/halo/publish?lang=${$("#doc-lang", view).value}`, { method: "POST", body: Object.assign(payload(), { publish }) });
       const out = $("#halo-result", view);
       out.replaceChildren(...r.results.map((x) => el("li", {}, el("span", { class: `dot ${x.ok ? "dot-ok" : "dot-crit"}` }), el("b", { text: x.title }),
-        el("span", { text: x.ok ? (x.updated ? L(`Uppdaterad, id ${x.id}.`, `Updated, id ${x.id}.`) : L(`Skapad, id ${x.id}.`, `Created, id ${x.id}.`)) : x.error }))));
+        el("span", { text: x.ok ? (x.updated ? L(`Uppdaterad, id ${x.id}`, `Updated, id ${x.id}`) : L(`Skapad, id ${x.id}`, `Created, id ${x.id}`))
+          + (x.servers.length === 1 ? L(", 1 server.", ", 1 server.") : L(`, ${x.servers.length} servrar.`, `, ${x.servers.length} servers.`)) : x.error }))));
       out.hidden = false;
       const bad = r.results.filter((x) => !x.ok).length;
       setStatus(status, bad ? L(`${bad} artiklar misslyckades.`, `${bad} articles failed.`) : L("Klart.", "Done."), bad ? "error" : "ok");
@@ -541,7 +601,7 @@ async function haloEnv(view, id) {
     } catch (e) { setStatus(status, e.message, "error"); }
     finally { btn.disabled = false; }
   });
-  card.addEventListener("toggle", () => { if (card.open && !state) load().catch((e) => setStatus($("#halo-pub-status", view), e.message, "error")); });
+  card.addEventListener("toggle", () => { if (card.open && !state) load().catch((e) => setStatus(status, e.message, "error")); });
 }
 
 // ---------------------------------------------------------------------------
