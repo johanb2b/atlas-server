@@ -26,7 +26,9 @@ TEMPLATE = {"id": 900, "name": "Mall för Atlas Server", "editor_type": 2, "type
 class MockHalo:
     def __init__(self):
         self.app = Flask("mock_halo")
-        self.articles = {900: dict(TEMPLATE)}
+        self.articles = {900: dict(TEMPLATE),
+                         901: dict(TEMPLATE, id=901, name="Mall rich text", editor_type=0,
+                                   faqlists=[{"id": 22, "name": "Användare"}])}
         self.posts = []
         self.token_calls = 0
         self.next_id = 1000
@@ -64,6 +66,14 @@ class MockHalo:
                             {"id": 20, "name": "Exempel AB", "level": 0},
                             {"id": 21, "name": "Intern", "group_name": "Exempel AB", "level": 1},
                             {"id": 22, "name": "Användare", "group_name": "Exempel AB", "level": 1}])
+
+        @a.get("/api/KBArticle")
+        def list_articles():
+            if not authed():
+                return "", 401
+            q = (request.args.get("search") or "").lower()
+            rows = [{"id": k, "name": v.get("name")} for k, v in self.articles.items() if q in (v.get("name") or "").lower()]
+            return jsonify(record_count=len(rows), articles=rows)
 
         @a.get("/api/KBArticle/<int:aid>")
         def get_article(aid):

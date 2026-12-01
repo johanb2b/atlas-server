@@ -249,6 +249,16 @@ check(by_name["Domänkontrollanter"]["faqlists"] == [{"id": 21, "name": "Intern"
       "vald mapp används, annars mallens")
 check(c.get(f"/api/envs/{eid}/halo").get_json()["groups"][0]["faqlist"] == {"id": 21, "name": "Intern"},
       "vald mapp sparas med artikeln")
+r = c.get("/api/halo/articles?search=mall")
+check([a["id"] for a in r.get_json()["articles"]] == [900, 901], "mallartiklar kan sökas fram")
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H, json={
+    "client": CL, "template": {"id": 901, "name": "Mall rich text"}, "groups": groups, "assign": assign,
+    "publish": ["g2"]})
+check(r.get_json()["results"][0]["ok"] and mh.posts[-1]["editor_type"] == 0
+      and mh.posts[-1]["faqlists"] == [{"id": 22, "name": "Användare"}], "mall vald i miljön används vid publicering")
+check(c.get(f"/api/envs/{eid}/halo").get_json()["template"] == {"id": 901, "name": "Mall rich text"},
+      "vald mall sparas per miljö")
+c.put(f"/api/envs/{eid}/halo", headers=H, json={"template": None, "groups": groups, "assign": assign})
 r = c.put("/api/halo/settings", json={"format": "markdown"}, headers=H)
 check(r.get_json()["format"] == "markdown", "formatet kan bytas till Markdown")
 c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,

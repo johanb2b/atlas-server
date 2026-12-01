@@ -4,6 +4,7 @@
 
 ### Nytt
 
+* Mallartikeln väljs per miljö på publiceringssidan genom att söka fram den i HaloPSA. Den läses in på nytt vid varje publicering, så ändringar i mallen följer med. Mallen under Inställningar är standardmall.
 * Publiceringen i HaloPSA kontrollerar först att artikeln finns kvar och skapar den annars på nytt. Godtas inte den valda mappen läggs artikeln i mallens mapp och skälet visas. Felmeddelanden från HaloPSA visar bara meddelandet och vad som skickades (artikel, mapp och kund).
 * Rubrikraden och rubrikkolumnen i tabellerna i HaloPSA har mörk text, så att de går att läsa även i mörkt läge.
 * Mapp i kunskapsbasen (FAQ-lista i HaloPSA) väljs per artikel, med hela sökvägen, till exempel Kund / Users. Utan val används mallens mapp.
