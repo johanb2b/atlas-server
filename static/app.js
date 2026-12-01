@@ -483,6 +483,7 @@ async function haloEnv(view, id) {
   let groups = [];
   let assign = {};
   let folders = null;
+  let template = null;
   const list = $("#halo-client-list", view);
   const search = $("#halo-client-search", view);
   const status = $("#halo-pub-status", view);
@@ -493,6 +494,8 @@ async function haloEnv(view, id) {
     $("#halo-missing", view).hidden = ok;
     $("#halo-body", view).hidden = !ok;
     client = state.client;
+    template = state.template;
+    showTemplate();
     groups = state.groups.map((g) => Object.assign({ publish: true }, g));
     assign = Object.fromEntries(state.servers.map((s) => [s.name, s.group]));
     showClient();
@@ -506,7 +509,8 @@ async function haloEnv(view, id) {
   }
 
   function folderSelect(g) {
-    const tplNames = (state.settings.template.faqlists || []).join(", ");
+    // Mappnamnen är bara kända för standardmallen. Med en egen mall i miljön står det bara "Som mallen".
+    const tplNames = template ? "" : (state.settings.template.faqlists || []).join(", ");
     const sel = el("select", { class: "folder-select", "aria-label": L("Mapp i kunskapsbasen", "Folder in the knowledge base"),
       onchange: (e) => {
         const f = (folders || []).find((x) => String(x.id) === e.target.value);
@@ -568,8 +572,45 @@ async function haloEnv(view, id) {
       : L("Ingen kund vald.", "No customer chosen.");
   }
 
+  function showTemplate() {
+    const def = state.settings.template_id;
+    $("#halo-tpl-chosen", view).textContent = template
+      ? L(`Mall: ${template.name} (id ${template.id}). Editor, team, mapp och kundåtkomst kopieras från den. Sök för att byta.`,
+        `Template: ${template.name} (id ${template.id}). Editor, team, folder and customer access are copied from it. Search to change.`)
+      : (def ? L(`Standardmallen från Inställningar används (id ${def}).`, `The default template from Settings is used (id ${def}).`)
+        : L("Ingen mall vald.", "No template chosen."));
+  }
+
+  function picker(input, listEl, url, key, onPick) {
+    let t = null;
+    input.addEventListener("input", () => {
+      clearTimeout(t);
+      const q = input.value.trim();
+      if (q.length < 2) { listEl.hidden = true; return; }
+      t = setTimeout(async () => {
+        try {
+          const items = (await api(`${url}?search=${encodeURIComponent(q)}`))[key];
+          listEl.replaceChildren(...(items.length ? items.map((it) => el("li", {}, el("button", { type: "button",
+            text: key === "articles" ? `${it.name} (id ${it.id})` : it.name, onclick: () => {
+              onPick(it); listEl.hidden = true; input.value = "";
+            } }))) : [el("li", { class: "empty", text: L("Inget hittades.", "Nothing found.") })]));
+          listEl.hidden = false;
+        } catch (e) {
+          listEl.replaceChildren(el("li", { class: "empty", text: e.message }));
+          listEl.hidden = false;
+        }
+      }, 300);
+    });
+  }
+
+  picker($("#halo-tpl-search", view), $("#halo-tpl-list", view), "api/halo/articles", "articles", (it) => {
+    template = { id: it.id, name: it.name };
+    showTemplate();
+    render();
+  });
+
   function payload() {
-    return { client, groups: groups.map((g) => ({ key: g.key, title: g.title, faqlist: g.faqlist || null })), assign };
+    return { client, template, groups: groups.map((g) => ({ key: g.key, title: g.title, faqlist: g.faqlist || null })), assign };
   }
 
   $("#halo-add", view).addEventListener("click", () => {
@@ -581,24 +622,7 @@ async function haloEnv(view, id) {
     inputs[inputs.length - 1].focus();
   });
 
-  let timer = null;
-  search.addEventListener("input", () => {
-    clearTimeout(timer);
-    const q = search.value.trim();
-    if (q.length < 2) { list.hidden = true; return; }
-    timer = setTimeout(async () => {
-      try {
-        const r = await api(`api/halo/clients?search=${encodeURIComponent(q)}`);
-        list.replaceChildren(...(r.clients.length ? r.clients.map((c) => el("li", {}, el("button", { type: "button", text: c.name, onclick: () => {
-          client = c; list.hidden = true; search.value = ""; showClient();
-        } }))) : [el("li", { class: "empty", text: L("Ingen kund hittades.", "No customer found.") })]));
-        list.hidden = false;
-      } catch (e) {
-        list.replaceChildren(el("li", { class: "empty", text: e.message }));
-        list.hidden = false;
-      }
-    }, 300);
-  });
+  picker(search, list, "api/halo/clients", "clients", (c) => { client = c; showClient(); });
 
   $("#halo-save", view).addEventListener("click", async () => {
     try {

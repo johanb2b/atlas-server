@@ -8,6 +8,7 @@ Anrop (Halo API, OAuth 2.0 Client Credentials):
     POST <auth_url>/token              token med grant_type=client_credentials
     GET  /api/Client?search=           kundsök
     GET  /api/FAQLists                 mapparna (FAQ-listorna) i kunskapsbasen
+    GET  /api/KBArticle?search=        sök mallartikel
     GET  /api/KBArticle/{id}           mallartikeln och kontroll efter publicering
     POST /api/KBArticle                skapa eller uppdatera artiklar (med id uppdateras artikeln)
 
@@ -272,6 +273,15 @@ class Halo:
 
     def article(self, aid):
         return self.api("GET", f"KBArticle/{int(aid)}", query={"includedetails": "true"})
+
+    def search_articles(self, search="", count=30):
+        r = self.api("GET", "KBArticle", query={"search": search, "count": count, "pageinate": "true",
+                                                "page_size": count, "page_no": 1})
+        if isinstance(r, dict):
+            r = r.get("articles") if isinstance(r.get("articles"), list) else \
+                next((v for v in r.values() if isinstance(v, list)), [])
+        return [{"id": a["id"], "name": a.get("name") or str(a["id"])}
+                for a in r or [] if isinstance(a, dict) and a.get("id") is not None]
 
     def exists(self, aid):
         """Finns artikeln kvar? Halo svarar 404 eller 400 med Record not found när den saknas."""

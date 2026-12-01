@@ -764,6 +764,22 @@ def halo_faqlists():
         return halo_err(e)
 
 
+@app.get("/api/halo/articles")
+def halo_articles():
+    q = clean_text(request.args.get("search"), 80)
+    try:
+        return jsonify(articles=halo.Halo(HALO.load()).search_articles(q))
+    except halo.HaloError as e:
+        return halo_err(e)
+
+
+def clean_ref(v):
+    """Ett objekt i HaloPSA som {id, name}, eller None."""
+    if isinstance(v, dict) and str(v.get("id", "")).isdigit():
+        return {"id": int(v["id"]), "name": clean_text(v.get("name"), 250)}
+    return None
+
+
 def halo_state(p, env, servers):
     """Grupperna (en artikel per grupp) och vilken grupp varje server hör till.
 
@@ -779,7 +795,7 @@ def halo_state(p, env, servers):
     assign = {k: v for k, v in (st.get("assign") or {}).items() if v == "" or v in keys}
     for s in servers:
         assign.setdefault(s["name"], groups[0]["key"])
-    return {"client": st.get("client"), "groups": groups,
+    return {"client": st.get("client"), "template": st.get("template"), "groups": groups,
             "assign": {s["name"]: assign[s["name"]] for s in servers}}
 
 
@@ -818,7 +834,8 @@ def env_halo(eid):
     st = halo_state(p, env, servers)
     rows = [{"name": s["name"], "description": s["description"] or s["os_description"],
              "roles": s["roles_added"], "group": st["assign"][s["name"]]} for s in servers]
-    return jsonify(client=st["client"], groups=st["groups"], servers=rows, settings=HALO.public())
+    return jsonify(client=st["client"], template=st["template"], groups=st["groups"], servers=rows,
+                   settings=HALO.public())
 
 
 @app.put("/api/envs/<eid>/halo")
@@ -841,11 +858,10 @@ def put_env_halo(eid):
         for k in ("article_id", "published"):
             if prev.get(g["key"], {}).get(k):
                 g[k] = prev[g["key"]][k]
-    c = b.get("client") if isinstance(b.get("client"), dict) else old["client"]
-    client = {"id": int(c["id"]), "name": clean_text(c.get("name"), 200)} \
-        if c and str(c.get("id", "")).isdigit() else None
+    client = clean_ref(b.get("client")) if "client" in b else old["client"]
+    template = clean_ref(b.get("template")) if "template" in b else old["template"]
     prev_file = read_json(p / "halo.json", {})
-    write_json(p / "halo.json", {"client": client, "groups": groups, "assign": assign,
+    write_json(p / "halo.json", {"client": client, "template": template, "groups": groups, "assign": assign,
                                  "published_client": prev_file.get("published_client")})
     return env_halo(eid)
 
@@ -877,10 +893,10 @@ def env_halo_publish(eid):
     if not todo:
         return err(T("Välj minst en artikel med servrar.", "Choose at least one article with servers."))
     s = HALO.load()
-    tpl = s.get("template") or {}
-    if not tpl:
-        return err(T("Läs in mallartikeln under Inställningar först, så att editor, team och kundåtkomst blir rätt.",
-                     "Read the template article under Settings first, so that editor, team and customer access are right."))
+    tpl_id = (st.get("template") or {}).get("id") or s.get("template_id")
+    if not tpl_id:
+        return err(T("Välj en mallartikel, så att editor, team, mapp och kundåtkomst blir rätt.",
+                     "Choose a template article, so that editor, team, folder and customer access are right."))
     opts = {"show_software": env.get("show_software", True), "show_all_features": env.get("show_all_features", True)}
     info_ = server_docx.default_info(lang, customer=env.get("customer"), system=env.get("name"))
     same_client = (read_json(p / "halo.json", {}).get("published_client") or {}).get("id") == client["id"]
@@ -888,6 +904,7 @@ def env_halo_publish(eid):
     results = []
     try:
         h = halo.Halo(s)
+        tpl = halo.read_template(h, str(tpl_id))  # läses varje gång, så att ändringar i mallen följer med
         for g, members in todo:
             blocks = server_markdown.group_article_blocks(members, lang, info_, **opts)
             old_id = g.get("article_id") if same_client else None

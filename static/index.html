@@ -132,6 +132,10 @@
         <input type="search" id="halo-client-search" placeholder="Sök kund" data-en-placeholder="Search customer" autocomplete="off"></label>
       <ul class="pick-list" id="halo-client-list" hidden></ul>
       <p class="hint" id="halo-client-chosen"></p>
+      <label class="field"><span data-en="Template article in HaloPSA">Mallartikel i HaloPSA</span>
+        <input type="search" id="halo-tpl-search" placeholder="Sök artikel" data-en-placeholder="Search article" autocomplete="off"></label>
+      <ul class="pick-list" id="halo-tpl-list" hidden></ul>
+      <p class="hint" id="halo-tpl-chosen"></p>
       <h3 class="sub-h" data-en="Articles">Artiklar</h3>
       <p class="hint" data-en="Each article becomes one knowledge base article in HaloPSA with the servers placed in it below.">Varje artikel blir en artikel i kunskapsbasen i HaloPSA, med de servrar som placeras i den nedan.</p>
       <div class="table-scroll"><table class="data" id="halo-groups"></table></div>
@@ -266,12 +270,12 @@ Collect-AtlasServer.cmd -ComputerListFile servrar.txt -AskCredential</pre>
     </div>
     <p class="hint" id="halo-secret-hint"></p>
     <div class="field-row">
-      <label class="field field-narrow"><span data-en="Template article (ID)">Mallartikel (id)</span><input name="template_id" maxlength="12" inputmode="numeric"></label>
+      <label class="field field-narrow"><span data-en="Default template article (ID)">Standardmall (id)</span><input name="template_id" maxlength="12" inputmode="numeric"></label>
       <label class="field"><span data-en="Article format">Artikelformat</span><select name="format">
         <option value="rich" data-en="Rich text (HTML)">Rich text (HTML)</option>
         <option value="markdown">Markdown</option></select></label>
     </div>
-    <p class="hint" data-en="Create an article in HaloPSA with the same editor as the format above (rich text or Markdown), the teams and FAQ list you want, and one allowed customer. Atlas Server copies those settings to every article it creates and replaces the customer.">Skapa en artikel i HaloPSA med samma editor som formatet ovan (rich text eller Markdown), de team och den FAQ-lista ni vill ha, och en tillåten kund. Atlas Server kopierar de inställningarna till varje artikel den skapar och byter kunden.</p>
+    <p class="hint" data-en="Create an article in HaloPSA with the same editor as the format above (rich text or Markdown), the teams and FAQ list you want, and one allowed customer. Atlas Server copies those settings to every article it creates and replaces the customer. The template can also be chosen per environment when you publish.">Skapa en artikel i HaloPSA med samma editor som formatet ovan (rich text eller Markdown), de team och den FAQ-lista ni vill ha, och en tillåten kund. Atlas Server kopierar de inställningarna till varje artikel den skapar och byter kunden. Mallen kan också väljas per miljö när du publicerar.</p>
     <p class="hint" id="halo-template-hint"></p>
     <div class="actions">
       <button class="btn primary" type="submit" data-en="Save and test">Spara och testa</button>
