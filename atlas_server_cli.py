@@ -14,6 +14,7 @@ from pathlib import Path
 
 import server_docx
 import server_keepass
+import server_markdown
 import server_model as model
 import server_xlsx
 
@@ -42,6 +43,7 @@ def main(argv=None):
     b.add_argument("--classification", choices=list(server_docx.CLASSIFICATIONS), default="internal")
     b.add_argument("--no-software", action="store_true", help="Utelämna installerade program i Word")
     b.add_argument("--keepass", action="store_true", help="Skriv även KeePass XML (2.x) för import i KeePass")
+    b.add_argument("--markdown", action="store_true", help="Skriv även Markdown (zip med hela dokumentet och en artikel per server)")
     b.add_argument("--out", default="", help="Filnamn utan ändelse. Standard: kund_serverdokumentation")
     a = ap.parse_args(argv)
 
@@ -69,6 +71,10 @@ def main(argv=None):
         group = ", ".join(x for x in (a.customer, a.environment) if x)
         Path(f"{stem}_keepass.xml").write_bytes(server_keepass.to_keepass_xml(servers, a.lang, group))
         written.append(f"{stem}_keepass.xml")
+    if a.markdown:
+        Path(f"{stem}_markdown.zip").write_bytes(server_markdown.to_markdown_zip(
+            servers, a.lang, info, show_software=not a.no_software))
+        written.append(f"{stem}_markdown.zip")
     print(f"{len(servers)} servrar. Skrev {', '.join(written)}")
 
 

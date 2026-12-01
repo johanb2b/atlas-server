@@ -35,6 +35,7 @@ from flask import Flask, jsonify, redirect, request, send_file
 
 import server_docx
 import server_keepass
+import server_markdown
 import server_model as model
 import server_xlsx
 
@@ -671,20 +672,25 @@ def export(eid, kind):
     lang = request.args.get("lang") if request.args.get("lang") in model.LANGS else ui_lang()
     env = read_json(p / "env.json", {})
     servers = built_servers(p, env, lang)
-    if kind in ("docx", "xlsx", "keepass") and not servers:
+    if kind in ("docx", "xlsx", "keepass", "markdown") and not servers:
         return err(T("Importera minst en server först.", "Import at least one server first."), 409)
     customer = env.get("customer") or env.get("name") or ""
-    if kind == "docx":
+    if kind in ("docx", "markdown"):
         info_ = server_docx.default_info(
             lang, customer=env.get("customer"), system=env.get("name"), version=env.get("version"),
             classification=env.get("classification"), owner=env.get("owner"), approver=env.get("approver"),
             partner=load_settings()["partner"],
             logos={"customer": logo_data(p, "logo"), "partner": logo_data(DATA, "partner")})
-        data = server_docx.to_docx(server_docx.build_doc(servers, lang, info_,
-                                                         show_software=env.get("show_software", True),
-                                                         show_all_features=env.get("show_all_features", True)))
-        name = server_docx.file_name(customer, "docx", lang)
-        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        opts = {"show_software": env.get("show_software", True),
+                "show_all_features": env.get("show_all_features", True)}
+        if kind == "markdown":
+            data = server_markdown.to_markdown_zip(servers, lang, info_, **opts)
+            name = server_docx.file_name(customer, "zip", lang).rsplit("_", 1)[0] + "_markdown.zip"
+            mime = "application/zip"
+        else:
+            data = server_docx.to_docx(server_docx.build_doc(servers, lang, info_, **opts))
+            name = server_docx.file_name(customer, "docx", lang)
+            mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     elif kind == "xlsx":
         data = server_xlsx.to_xlsx(servers, lang)
         name = server_docx.file_name(customer, "xlsx", lang)

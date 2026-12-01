@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Markdown från Atlas Server, till exempel för kunskapsbasen i HaloPSA.
+
+Samma innehåll som Word-dokumentet, byggt från samma block (server_docx.build_doc och
+server_section). Exporten är en zip med:
+
+    <kund>_serverdokumentation.md   hela dokumentet i en fil
+    artiklar/00_Oversikt.md          inledning, översikt och iakttagelser, en egen artikel
+    artiklar/<SERVER>.md             en artikel per server, med servernamnet som rubrik
+
+Varje artikel börjar med en rubrik på nivå 1, vilket de flesta kunskapsbaser använder som
+artikelns titel. Tabeller skrivs som GitHub-tabeller (pipe tables).
+"""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+
+import server_docx as D
+import server_model as m
+
+
+def cell(v):
+    s = "" if v is None else str(v)
+    s = s.replace("\u00a0\u00a0\u00a0", "\u00a0\u00a0")  # indrag för rolltjänster
+    s = s.replace("|", "\\|").replace("\r", "").replace("\n", "<br>")
+    return s.strip() or " "
+
+
+def text(v):
+    # Rader som börjar med # eller - tolkas annars som rubrik eller lista.
+    return re.sub(r"^([#>-])", r"\\\1", str(v or ""), flags=re.M)
+
+
+def md_table(cols, rows):
+    out = ["| " + " | ".join(cell(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
+    out += ["| " + " | ".join(cell(v) for v in r) + " |" for r in rows]
+    return "\n".join(out)
+
+
+def render(blocks, lang, shift=0):
+    """Block från Doc till Markdown. shift höjer rubriknivån, så att en artikel kan börja på nivå 1."""
+    t = lambda sv, en: m.tr(lang, sv, en)  # noqa: E731
+    out = []
+    for b in blocks:
+        k = b["t"]
+        if k in ("h1", "h2", "h3"):
+            level = max(1, int(k[1]) + shift)
+            out.append("#" * level + " " + b["text"])
+        elif k == "p":
+            out.append(f"*{text(b['text'])}*" if b.get("cls") == "note" else text(b["text"]))
+        elif k == "kv":
+            if b["pairs"]:
+                out.append(md_table([t("Uppgift", "Item"), t("Värde", "Value")], b["pairs"]))
+        elif k == "table":
+            out.append(md_table(b["cols"], b["rows"]) if b["rows"] else f"*{b['empty']}*")
+        # toc och pagebreak har ingen motsvarighet i Markdown
+    return "\n\n".join(out) + "\n"
+
+
+def header(info, lang):
+    t = lambda sv, en: m.tr(lang, sv, en)  # noqa: E731
+    rows = [(k, v) for k, v in D.control_rows(D.Doc(lang, info))]
+    return md_table([t("Uppgift", "Item"), t("Värde", "Value")], rows)
+
+
+def full_document(servers, lang, info, **kw):
+    d = D.build_doc(servers, lang, info, **kw)
+    title = f"# {info['title']}" + (f": {info['customer']}" if info.get("customer") else "")
+    return f"{title}\n\n{header(info, lang)}\n\n" + render(d.blocks, lang, shift=1)
+
+
+def overview_article(servers, lang, info, **kw):
+    """Allt före avsnittet Servrar: inledning, översikt och iakttagelser."""
+    d = D.build_doc(servers, lang, info, **kw)
+    blocks = []
+    for b in d.blocks:
+        if b["t"] == "pagebreak":
+            break
+        blocks.append(b)
+    name = ", ".join(x for x in (info.get("customer"), info.get("system")) if x)
+    title = m.tr(lang, "Serveröversikt", "Server overview") + (f": {name}" if name else "")
+    return f"# {title}\n\n" + render(blocks, lang, shift=1)
+
+
+def server_article(s, lang, info, show_software=True, show_all_features=True):
+    d = D.Doc(lang, info)
+    D.server_section(d, s, show_software, show_all_features, top=1)
+    t = d.t
+    where = ", ".join(x for x in (info.get("customer"), info.get("system")) if x)
+    foot = t(f"Insamlat {s['meta']['collected']} med {D.PRODUCT}", f"Collected {s['meta']['collected']} with {D.PRODUCT}")
+    foot += f". {t('Miljö', 'Environment')}: {where}." if where else "."
+    return render(d.blocks, lang) + f"\n*{foot}*\n"
+
+
+def safe(name):
+    return re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("_") or "server"
+
+
+def to_markdown_zip(servers, lang="sv", info=None, show_software=True, show_all_features=True):
+    info = info or D.default_info(lang)
+    kw = {"show_software": show_software, "show_all_features": show_all_features}
+    servers = m.sort_servers(servers)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(D.file_name(info.get("customer") or info.get("system"), "md", lang),
+                   full_document(servers, lang, info, **kw))
+        z.writestr(f"{m.tr(lang, 'artiklar', 'articles')}/00_{m.tr(lang, 'Oversikt', 'Overview')}.md",
+                   overview_article(servers, lang, info, **kw))
+        for s in servers:
+            z.writestr(f"{m.tr(lang, 'artiklar', 'articles')}/{safe(s['name'])}.md",
+                       server_article(s, lang, info, **kw))
+    return buf.getvalue()

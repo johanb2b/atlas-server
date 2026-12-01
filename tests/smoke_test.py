@@ -85,10 +85,10 @@ for lang in m.LANGS:
 import atlas_server_cli  # noqa: E402
 cwd = os.getcwd()
 os.chdir(TMP)
-atlas_server_cli.main(["build", str(DATA), "--customer", "Exempel AB", "--out", "cli", "--keepass"])
+atlas_server_cli.main(["build", str(DATA), "--customer", "Exempel AB", "--out", "cli", "--keepass", "--markdown"])
 os.chdir(cwd)
-check(all((TMP / f).is_file() for f in ("cli.docx", "cli.xlsx", "cli_keepass.xml")),
-      "kommandoraden skriver Word, Excel och KeePass")
+check(all((TMP / f).is_file() for f in ("cli.docx", "cli.xlsx", "cli_keepass.xml", "cli_markdown.zip")),
+      "kommandoraden skriver Word, Excel, KeePass och Markdown")
 
 # --- Webben --------------------------------------------------------------------
 import app as web  # noqa: E402
@@ -167,6 +167,24 @@ check("Web Server (IIS)" in vals["APP01"]["Title"], "utan beskrivning blir rolle
 r2 = c.get(f"/api/envs/{eid}/export/keepass?lang=sv")
 check(minidom.parseString(r2.data).getElementsByTagName("UUID")[1].firstChild.data
       == kp.getElementsByTagName("UUID")[1].firstChild.data, "samma UUID vid ny export, så KeePass uppdaterar posten")
+r = c.get(f"/api/envs/{eid}/export/markdown?lang=sv")
+check(r.status_code == 200 and "_markdown.zip" in r.headers["Content-Disposition"], "Markdown laddas ner")
+with zipfile.ZipFile(io.BytesIO(r.data)) as z:
+    names = sorted(z.namelist())
+    check(names == ["Exempel-AB_serverdokumentation.md", "artiklar/00_Oversikt.md", "artiklar/APP01.md",
+                    "artiklar/DC01.md", "artiklar/FS01.md"], "Markdown har hela dokumentet, översikt och en artikel per server")
+    dc_md = z.read("artiklar/DC01.md").decode("utf-8")
+    full = z.read("Exempel-AB_serverdokumentation.md").decode("utf-8")
+    ov = z.read("artiklar/00_Oversikt.md").decode("utf-8")
+check(dc_md.startswith("# DC01\n") and "## Nätverk och DNS" in dc_md and "| 10.10.10.10/24" in dc_md
+      and "Active Directory Domain Services" in dc_md and "SentinelAgent" not in dc_md,
+      "serverartikeln har rubrik, nätverk, roller och respekterar dolda tjänster")
+check(full.count("\n# ") == 0 and full.startswith("# Serverdokumentation: Exempel AB") and "## Bilaga" in full,
+      "hela dokumentet har en enda rubrik på nivå 1")
+check(ov.startswith("# Serveröversikt: Exempel AB, Produktion") and "## Översikt" in ov and "\n## Servrar\n" not in ov
+      and "\n### Servrar\n" in ov, "översiktsartikeln slutar före serveravsnitten")
+lines = [ln for ln in dc_md.splitlines() if ln.startswith("|")]
+check(all(ln.count("|") - ln.count("\\|") == lines[0].count("|") for ln in lines[:2]), "tabellerna är hela")
 r = c.get(f"/api/envs/{eid}/export/zip")
 with zipfile.ZipFile(io.BytesIO(r.data)) as z:
     check(len(z.namelist()) == 3, "zip med insamlade filer")

@@ -98,6 +98,94 @@ def classification_label(c, lang):
     return m.tr(lang, *CLASSIFICATIONS.get(c, CLASSIFICATIONS["internal"]))
 
 
+def server_section(d, s, show_software=True, show_all_features=True, top=2):
+    """Allt om en server. top=2 i hela dokumentet, top=1 när servern är en egen artikel (Markdown)."""
+    t, lang = d.t, d.lang
+
+    def sub(text):
+        d.add("h%d" % (top + 1), text=text)
+
+    d.add("h%d" % top, text=s["name"])
+    if s["description"]:
+        d.p(s["description"], cls="lead")
+    sub(t("Grunduppgifter", "General"))
+    d.kv([
+        (t("Datornamn", "Computer name"), s["name"]),
+        ("FQDN", s["fqdn"]),
+        (t("Domän", "Domain"), s["domain"]),
+        (t("Domänroll", "Domain role"), s["domain_role"]),
+        (t("Ansvarig", "Owner"), s["owner"]),
+        ("Windows", s["windows"]),
+        (t("Version och build", "Version and build"),
+         join([s["display_version"], s["build"]], ", build ") if s["display_version"] else s["build"]),
+        (t("Installationstyp", "Installation type"), s["install_type"]),
+        (t("Installerad", "Installed"), s["install_date"]),
+        (t("Senaste omstart", "Last boot"), s["last_boot"]),
+        (t("Senaste uppdatering", "Latest update"), join([s["last_update"], s["last_update_id"]], ", ")),
+        (t("Plattform", "Platform"), s["platform"]),
+        (t("Tillverkare och modell", "Manufacturer and model"), join([s["manufacturer"], s["model"]])),
+        (t("Serienummer", "Serial number"), s["serial"]),
+        ("CPU", join([s["cpu"], s["cpu_short"]], ", ")),
+        (t("Minne", "Memory"), f"{m.fnum(s['memory_gib'], lang)} GiB" if s["memory_gib"] else ""),
+        (t("Tidszon", "Time zone"), s["time_zone"]),
+        (t("Fjärrskrivbord", "Remote Desktop"), s["rdp"]),
+        (t("Windows-brandväggen", "Windows Firewall"), s["firewall"]),
+        (t("Datorbeskrivning i Windows", "Computer description in Windows"),
+         s["os_description"] if s["os_description"] != s["description"] else ""),
+    ])
+
+    sub(t("Nätverk och DNS", "Network and DNS"))
+    d.table([t("Nätverkskort", "Adapter"), t("IP-adress", "IP address"), "Gateway", t("DNS-servrar", "DNS servers"),
+             "DHCP", "MAC"],
+            [[n["name"], join(n["ipv4"] + n["ipv6"], "\n"), join(n["gateways"], "\n"), join(n["dns_servers"], "\n"),
+              m.yes_no(n["dhcp"], lang), n["mac"]] for n in s["network"]],
+            widths=[18, 22, 14, 18, 8, 20], small=False)
+    d.kv([
+        (t("Primärt DNS-suffix", "Primary DNS suffix"), s["dns_primary_suffix"]),
+        (t("Sökordning för DNS-suffix", "DNS suffix search list"), join(s["dns_search_list"])),
+    ])
+
+    sub(t("Diskar", "Disks"))
+    d.table([t("Volym", "Volume"), t("Etikett", "Label"), t("Filsystem", "File system"),
+             t("Storlek (GiB)", "Size (GiB)"), t("Ledigt (GiB)", "Free (GiB)"), t("Ledigt", "Free")],
+            [[x["drive"], x["label"], x["fs"], m.fnum(x["size_gib"], lang), m.fnum(x["free_gib"], lang),
+              f"{m.fnum(x['free_pct'], lang, 0)} %" if x["free_pct"] is not None else ""] for x in s["disks"]],
+            widths=[12, 22, 14, 18, 18, 16], small=False)
+
+    sub(t("Windows-roller och funktioner", "Windows roles and features"))
+    feats = s["features"] if show_all_features else [f for f in s["features"] if not f["default"]]
+    if s["features_source"] == "" and not feats:
+        d.p(t("Roller och funktioner kunde inte läsas på servern.",
+              "Roles and features could not be read on the server."), cls="note")
+    else:
+        d.table([t("Namn", "Name"), t("Typ", "Type"), t("Tekniskt namn", "Technical name"), t("Tillagd", "Added")],
+                [["   " * max(0, f["depth"] - 1) + f["display_name"], f["type_label"], f["name"],
+                  t("Standard", "Default") if f["default"] else t("Ja", "Yes")] for f in feats],
+                widths=[44, 16, 28, 12], small=False)
+        if show_all_features:
+            d.p(t("Standard betyder att rollen eller funktionen följer med en ny installation av Windows Server.",
+                  "Default means that the role or feature comes with a new installation of Windows Server."),
+                cls="note")
+
+    sub(t("Tjänster utöver Windows standard", "Services beyond the Windows defaults"))
+    d.table([t("Tjänst", "Service"), t("Namn", "Name"), t("Start", "Startup"), t("Status", "Status"),
+             t("Konto", "Account"), t("Tillverkare", "Manufacturer")],
+            [[x["display_name"], x["name"], x["start"], x["state"], x["account"], x["company"]]
+             for x in s["services_extra"]], widths=[30, 16, 13, 10, 17, 14],
+            empty=t("Inga tjänster utöver Windows standard.", "No services beyond the Windows defaults."))
+
+    if s["shares"]:
+        sub(t("Utdelningar", "Shares"))
+        d.table([t("Namn", "Name"), t("Sökväg", "Path"), t("Beskrivning", "Description")],
+                [[x["name"], x["path"], x["description"]] for x in s["shares"]], widths=[22, 48, 30], small=False)
+
+    if show_software:
+        sub(t("Installerade program", "Installed software"))
+        d.table([t("Program", "Software"), "Version", t("Utgivare", "Publisher"), t("Installerat", "Installed")],
+                [[x["name"], x["version"], x["publisher"], x["install_date"]] for x in s["software"]],
+                widths=[46, 16, 26, 12])
+
+
 def build_doc(servers, lang="sv", info=None, show_software=True, show_all_features=True):
     """servers: lista från server_model.build_server. Returnerar ett Doc."""
     info = info or default_info(lang)
@@ -168,85 +256,8 @@ def build_doc(servers, lang="sv", info=None, show_software=True, show_all_featur
     for n, s in enumerate(servers):
         if n:
             d.add("pagebreak")
-        d.h2(s["name"])
-        if s["description"]:
-            d.p(s["description"], cls="lead")
-        d.h3(t("Grunduppgifter", "General"))
-        d.kv([
-            (t("Datornamn", "Computer name"), s["name"]),
-            ("FQDN", s["fqdn"]),
-            (t("Domän", "Domain"), s["domain"]),
-            (t("Domänroll", "Domain role"), s["domain_role"]),
-            (t("Ansvarig", "Owner"), s["owner"]),
-            ("Windows", s["windows"]),
-            (t("Version och build", "Version and build"),
-             join([s["display_version"], s["build"]], ", build ") if s["display_version"] else s["build"]),
-            (t("Installationstyp", "Installation type"), s["install_type"]),
-            (t("Installerad", "Installed"), s["install_date"]),
-            (t("Senaste omstart", "Last boot"), s["last_boot"]),
-            (t("Senaste uppdatering", "Latest update"), join([s["last_update"], s["last_update_id"]], ", ")),
-            (t("Plattform", "Platform"), s["platform"]),
-            (t("Tillverkare och modell", "Manufacturer and model"), join([s["manufacturer"], s["model"]])),
-            (t("Serienummer", "Serial number"), s["serial"]),
-            ("CPU", join([s["cpu"], s["cpu_short"]], ", ")),
-            (t("Minne", "Memory"), f"{m.fnum(s['memory_gib'], lang)} GiB" if s["memory_gib"] else ""),
-            (t("Tidszon", "Time zone"), s["time_zone"]),
-            (t("Fjärrskrivbord", "Remote Desktop"), s["rdp"]),
-            (t("Windows-brandväggen", "Windows Firewall"), s["firewall"]),
-            (t("Datorbeskrivning i Windows", "Computer description in Windows"),
-             s["os_description"] if s["os_description"] != s["description"] else ""),
-        ])
+        server_section(d, s, show_software, show_all_features)
 
-        d.h3(t("Nätverk och DNS", "Network and DNS"))
-        d.table([t("Nätverkskort", "Adapter"), t("IP-adress", "IP address"), "Gateway", t("DNS-servrar", "DNS servers"),
-                 "DHCP", "MAC"],
-                [[n["name"], join(n["ipv4"] + n["ipv6"], "\n"), join(n["gateways"], "\n"), join(n["dns_servers"], "\n"),
-                  m.yes_no(n["dhcp"], lang), n["mac"]] for n in s["network"]],
-                widths=[18, 22, 14, 18, 8, 20], small=False)
-        d.kv([
-            (t("Primärt DNS-suffix", "Primary DNS suffix"), s["dns_primary_suffix"]),
-            (t("Sökordning för DNS-suffix", "DNS suffix search list"), join(s["dns_search_list"])),
-        ])
-
-        d.h3(t("Diskar", "Disks"))
-        d.table([t("Volym", "Volume"), t("Etikett", "Label"), t("Filsystem", "File system"),
-                 t("Storlek (GiB)", "Size (GiB)"), t("Ledigt (GiB)", "Free (GiB)"), t("Ledigt", "Free")],
-                [[x["drive"], x["label"], x["fs"], m.fnum(x["size_gib"], lang), m.fnum(x["free_gib"], lang),
-                  f"{m.fnum(x['free_pct'], lang, 0)} %" if x["free_pct"] is not None else ""] for x in s["disks"]],
-                widths=[12, 22, 14, 18, 18, 16], small=False)
-
-        d.h3(t("Windows-roller och funktioner", "Windows roles and features"))
-        feats = s["features"] if show_all_features else [f for f in s["features"] if not f["default"]]
-        if s["features_source"] == "" and not feats:
-            d.p(t("Roller och funktioner kunde inte läsas på servern.",
-                  "Roles and features could not be read on the server."), cls="note")
-        else:
-            d.table([t("Namn", "Name"), t("Typ", "Type"), t("Tekniskt namn", "Technical name"), t("Tillagd", "Added")],
-                    [["   " * max(0, f["depth"] - 1) + f["display_name"], f["type_label"], f["name"],
-                      t("Standard", "Default") if f["default"] else t("Ja", "Yes")] for f in feats],
-                    widths=[44, 16, 28, 12], small=False)
-            if show_all_features:
-                d.p(t("Standard betyder att rollen eller funktionen följer med en ny installation av Windows Server.",
-                      "Default means that the role or feature comes with a new installation of Windows Server."),
-                    cls="note")
-
-        d.h3(t("Tjänster utöver Windows standard", "Services beyond the Windows defaults"))
-        d.table([t("Tjänst", "Service"), t("Namn", "Name"), t("Start", "Startup"), t("Status", "Status"),
-                 t("Konto", "Account"), t("Tillverkare", "Manufacturer")],
-                [[x["display_name"], x["name"], x["start"], x["state"], x["account"], x["company"]]
-                 for x in s["services_extra"]], widths=[30, 16, 13, 10, 17, 14],
-                empty=t("Inga tjänster utöver Windows standard.", "No services beyond the Windows defaults."))
-
-        if s["shares"]:
-            d.h3(t("Utdelningar", "Shares"))
-            d.table([t("Namn", "Name"), t("Sökväg", "Path"), t("Beskrivning", "Description")],
-                    [[x["name"], x["path"], x["description"]] for x in s["shares"]], widths=[22, 48, 30], small=False)
-
-        if show_software:
-            d.h3(t("Installerade program", "Installed software"))
-            d.table([t("Program", "Software"), "Version", t("Utgivare", "Publisher"), t("Installerat", "Installed")],
-                    [[x["name"], x["version"], x["publisher"], x["install_date"]] for x in s["software"]],
-                    widths=[46, 16, 26, 12])
 
     # --- Bilaga --------------------------------------------------------------
     d.add("pagebreak")
