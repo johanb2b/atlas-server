@@ -225,7 +225,11 @@ check(post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}
       "kundåtkomsten byts till vald kund")
 check("Atlas Server" in post["tag_string"] and post["next_review_date"] > "2027", "taggar och granskningsdatum")
 first_id = res[0]["id"]
-groups = [{"key": "g1", "title": "Domänkontrollanter"}, {"key": "g2", "title": "Applikationsservrar"}]
+r = c.get("/api/halo/faqlists")
+check([f["label"] for f in r.get_json()["faqlists"]] == ["Exempel AB", "Exempel AB / Användare", "Exempel AB / Intern",
+                                                          "Servrar"], "mapparna i kunskapsbasen listas med sökväg")
+groups = [{"key": "g1", "title": "Domänkontrollanter", "faqlist": {"id": 21, "name": "Intern"}},
+          {"key": "g2", "title": "Applikationsservrar"}]
 assign = {"DC01": "g1", "APP01": "g2", "FS01": ""}
 r = c.put(f"/api/envs/{eid}/halo", headers=H, json={"client": CL, "groups": groups, "assign": assign})
 st = r.get_json()
@@ -237,6 +241,12 @@ res2 = {x["key"]: x for x in r.get_json()["results"]}
 check(res2["g1"]["updated"] and res2["g1"]["id"] == first_id and res2["g1"]["servers"] == ["DC01"]
       and not res2["g2"]["updated"] and res2["g2"]["servers"] == ["APP01"], "första artikeln uppdateras, den andra skapas")
 check("FS01" not in json.dumps([p["description_html"] for p in mh.posts[-2:]]), "server som inte publiceras kommer inte med")
+by_name = {p["name"]: p for p in mh.posts[-2:]}
+check(by_name["Domänkontrollanter"]["faqlists"] == [{"id": 21, "name": "Intern"}]
+      and by_name["Applikationsservrar"]["faqlists"] == [{"id": 7, "name": "Servrar"}],
+      "vald mapp används, annars mallens")
+check(c.get(f"/api/envs/{eid}/halo").get_json()["groups"][0]["faqlist"] == {"id": 21, "name": "Intern"},
+      "vald mapp sparas med artikeln")
 r = c.put("/api/halo/settings", json={"format": "markdown"}, headers=H)
 check(r.get_json()["format"] == "markdown", "formatet kan bytas till Markdown")
 c.post(f"/api/envs/{eid}/halo/publish?lang=sv", headers=H,

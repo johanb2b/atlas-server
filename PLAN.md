@@ -44,6 +44,7 @@ Antaganden: rollen i titeln är serverns beskrivning från webben, annars tillag
 
 - [x] Inställningar för HaloPSA i webben, med test av anslutningen och inläsning av mallartikeln.
 - [x] Kundsök, egna titlar och publicering. Ny publicering uppdaterar samma artiklar.
+- [x] Mapp (FAQ-lista) per artikel (2026-12-01). Att kontrollera mot riktig HaloPSA: att `faqlists` med id och namn räcker, och om fältet Primary FAQ list behöver sättas separat.
 - [x] Rich text (HTML) som standard, Markdown som val (2026-12-01).
 - [x] Servrar grupperas i artiklar (2026-12-01): från början en sammanslagen artikel, fler kan läggas till och varje server väljs till en artikel eller till att inte publiceras.
 - [x] Simulator i `tests/mock_halo.py` och test i röktestet.

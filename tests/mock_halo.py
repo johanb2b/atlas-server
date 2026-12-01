@@ -56,6 +56,15 @@ class MockHalo:
             rows = [c for c in CLIENTS if q in c["name"].lower()]
             return jsonify(record_count=len(rows), clients=rows)
 
+        @a.get("/api/FAQLists")
+        def faqlists():
+            if not authed():
+                return "", 401
+            return jsonify([{"id": 7, "name": "Servrar", "level": 0},
+                            {"id": 20, "name": "Exempel AB", "level": 0},
+                            {"id": 21, "name": "Intern", "group_name": "Exempel AB", "level": 1},
+                            {"id": 22, "name": "Användare", "group_name": "Exempel AB", "level": 1}])
+
         @a.get("/api/KBArticle/<int:aid>")
         def get_article(aid):
             if not authed():

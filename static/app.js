@@ -482,6 +482,7 @@ async function haloEnv(view, id) {
   let client = null;
   let groups = [];
   let assign = {};
+  let folders = null;
   const list = $("#halo-client-list", view);
   const search = $("#halo-client-search", view);
   const status = $("#halo-pub-status", view);
@@ -496,18 +497,41 @@ async function haloEnv(view, id) {
     assign = Object.fromEntries(state.servers.map((s) => [s.name, s.group]));
     showClient();
     render();
+    if (ok && folders === null) {
+      folders = [];
+      try { folders = (await api("api/halo/faqlists")).faqlists; }
+      catch (e) { setStatus(status, L(`Mapparna kunde inte hämtas: ${e.message}`, `The folders could not be fetched: ${e.message}`), "error"); }
+      render();
+    }
+  }
+
+  function folderSelect(g) {
+    const tplNames = (state.settings.template.faqlists || []).join(", ");
+    const sel = el("select", { class: "folder-select", "aria-label": L("Mapp i kunskapsbasen", "Folder in the knowledge base"),
+      onchange: (e) => {
+        const f = (folders || []).find((x) => String(x.id) === e.target.value);
+        g.faqlist = f ? { id: f.id, name: f.name } : null;
+      } });
+    const opts = [el("option", { value: "", text: tplNames ? L(`Som mallen (${tplNames})`, `As the template (${tplNames})`) : L("Som mallen", "As the template") })];
+    const list = folders || [];
+    if (g.faqlist && !list.some((f) => f.id === g.faqlist.id)) opts.push(el("option", { value: String(g.faqlist.id), text: g.faqlist.name }));
+    for (const f of list) opts.push(el("option", { value: String(f.id), text: f.label }));
+    sel.replaceChildren(...opts);
+    sel.value = g.faqlist ? String(g.faqlist.id) : "";
+    return sel;
   }
 
   function count(key) { return Object.values(assign).filter((k) => k === key).length; }
 
   function render() {
     table($("#halo-groups", view), [{ label: L("Publicera", "Publish") }, { label: L("Titel i HaloPSA", "Title in HaloPSA") },
-      { label: L("Servrar", "Servers"), num: true }, { label: L("Publicerad", "Published") }, { label: "" }],
+      { label: L("Mapp", "Folder") }, { label: L("Servrar", "Servers"), num: true }, { label: L("Publicerad", "Published") }, { label: "" }],
     groups.map((g) => [
       el("input", { type: "checkbox", checked: g.publish && count(g.key) > 0, disabled: count(g.key) === 0,
         "aria-label": L("Publicera", "Publish"), onchange: (e) => { g.publish = e.target.checked; } }),
       el("input", { class: "title-input", value: g.title, maxlength: "250", placeholder: L("Titel", "Title"),
         oninput: (e) => { g.title = e.target.value; relabel(); } }),
+      folderSelect(g),
       String(count(g.key)),
       g.article_id ? `${g.published} (id ${g.article_id})` : "",
       groups.length > 1 ? el("button", { class: "link danger", type: "button", text: L("Ta bort", "Remove"), onclick: () => {
@@ -545,7 +569,7 @@ async function haloEnv(view, id) {
   }
 
   function payload() {
-    return { client, groups: groups.map((g) => ({ key: g.key, title: g.title })), assign };
+    return { client, groups: groups.map((g) => ({ key: g.key, title: g.title, faqlist: g.faqlist || null })), assign };
   }
 
   $("#halo-add", view).addEventListener("click", () => {

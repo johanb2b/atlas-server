@@ -755,6 +755,14 @@ def halo_clients():
         return halo_err(e)
 
 
+@app.get("/api/halo/faqlists")
+def halo_faqlists():
+    try:
+        return jsonify(faqlists=halo.Halo(HALO.load()).faqlists())
+    except halo.HaloError as e:
+        return halo_err(e)
+
+
 def halo_state(p, env, servers):
     """Grupperna (en artikel per grupp) och vilken grupp varje server hör till.
 
@@ -784,6 +792,9 @@ def clean_groups(b, servers):
             continue
         seen.add(key)
         out = {"key": key, "title": clean_text(g.get("title"), 250)}
+        f = g.get("faqlist")
+        if isinstance(f, dict) and str(f.get("id", "")).isdigit():
+            out["faqlist"] = {"id": int(f["id"]), "name": clean_text(f.get("name"), 200)}
         for k in ("article_id", "published"):
             if g.get(k):
                 out[k] = g[k]
@@ -881,7 +892,7 @@ def env_halo_publish(eid):
             old_id = g.get("article_id") if same_client else None
             art = halo.article_payload(tpl, g["title"], server_markdown.render(blocks, lang),
                                        server_markdown.render_html(blocks, lang), client, tags, aid=old_id,
-                                       fmt=s["format"])
+                                       fmt=s["format"], faqlist=g.get("faqlist"))
             try:
                 try:
                     r_ = h.save_articles([art])

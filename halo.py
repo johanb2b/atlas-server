@@ -7,6 +7,7 @@ Anrop (Halo API, OAuth 2.0 Client Credentials):
     GET  /api/authinfo                 var token hämtas (auth_url, tenant_id), om instansen har den
     POST <auth_url>/token              token med grant_type=client_credentials
     GET  /api/Client?search=           kundsök
+    GET  /api/FAQLists                 mapparna (FAQ-listorna) i kunskapsbasen
     GET  /api/KBArticle/{id}           mallartikeln och kontroll efter publicering
     POST /api/KBArticle                skapa eller uppdatera artiklar (med id uppdateras artikeln)
 
@@ -85,7 +86,9 @@ class Settings:
             "template_id": s["template_id"], "format": s["format"], "has_secret": bool(s["client_secret"]), "locked": s["locked"],
             "configured": configured(s),
             "template": {"name": tpl.get("name", ""), "editor_type": tpl.get("editor_type"),
-                         "has_client_access": bool(tpl.get("kbentryclientaccess")), "checked": tpl.get("checked", "")},
+                         "has_client_access": bool(tpl.get("kbentryclientaccess")), "checked": tpl.get("checked", ""),
+                         "faqlists": [str(f.get("name") or f.get("id")) for f in tpl.get("faqlists") or []
+                                      if isinstance(f, dict)]},
         }
 
     def save(self, data, template=None):
@@ -241,6 +244,20 @@ class Halo:
                 out.append({"id": c["id"], "name": c.get("name") or str(c["id"])})
         return out
 
+    def faqlists(self):
+        r = self.api("GET", "FAQLists")
+        if isinstance(r, dict):  # svaret kan vara en lista eller ett objekt med listan i
+            r = next((v for v in r.values() if isinstance(v, list)), [])
+        out = []
+        for f in r or []:
+            if not isinstance(f, dict) or f.get("id") is None:
+                continue
+            path = [f.get(k) for k in ("greatgrandparent_name", "grandparent_name", "group_name")]
+            label = f.get("full_name") or " / ".join([str(x) for x in path if x] + [str(f.get("name") or f["id"])])
+            out.append({"id": f["id"], "name": f.get("name") or str(f["id"]), "label": label})
+        out.sort(key=lambda x: x["label"].lower())
+        return out
+
     def article(self, aid):
         return self.api("GET", f"KBArticle/{int(aid)}", query={"includedetails": "true"})
 
@@ -292,7 +309,7 @@ def client_access(tpl, client):
     return [entry]
 
 
-def article_payload(tpl, title, markdown, html, client, tags, review_days=365, aid=None, fmt="rich"):
+def article_payload(tpl, title, markdown, html, client, tags, review_days=365, aid=None, fmt="rich", faqlist=None):
     a = {k: copy.deepcopy(tpl[k]) for k in TEMPLATE_KEYS if k in tpl}
     a.update({
         "name": title[:250],
@@ -304,6 +321,9 @@ def article_payload(tpl, title, markdown, html, client, tags, review_days=365, a
     })
     if fmt == "markdown":
         a["description_markdown"] = markdown
+    if faqlist:
+        # Vald mapp ersätter mallens. Listan refereras med id, som andra objekt i Halo API.
+        a["faqlists"] = [{"id": int(faqlist["id"]), "name": faqlist.get("name") or ""}]
     if client:
         access = client_access(tpl, client)
         if access is not None:
