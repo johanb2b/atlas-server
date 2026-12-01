@@ -59,7 +59,7 @@ python atlas_server_cli.py build output/ --customer "Exempel AB" --environment P
 1. Skapa en API-applikation i HaloPSA under **Configuration, Integrations, Halo API**: autentisering Client Credentials, en agent med åtkomst till kunder och kunskapsbasen, och behörighet att läsa kunder och läsa och ändra kunskapsbasen.
 2. Skapa en **mallartikel** i kunskapsbasen: samma editor som artikelformatet i Atlas Server (rich text som standard, eller Markdown), de team och den FAQ-lista artiklarna ska ha, och en tillåten kund (vilken som helst). Notera artikelns id.
 3. Fyll i adress, tenant (bara Halo i molnet), Client ID, Client Secret och mallens id under **Inställningar** i Atlas Server och klicka på **Spara och testa**.
-4. Öppna miljön, välj **Publicera i HaloPSA** och sök fram kunden. Alla servrar ligger från början i en artikel. Lägg till fler artiklar med **Ny artikel**, välj artikel för varje server och sätt titlarna. Publicera.
+4. Öppna miljön, välj **Publicera i HaloPSA** och sök fram kunden. Alla servrar ligger från början i en artikel. Välj mapp i kunskapsbasen per artikel. Lägg till fler artiklar med **Ny artikel**, välj artikel för varje server och sätt titlarna. Publicera.
 
 Hemligheten kan också anges med miljövariablerna `HALO_URL`, `HALO_TENANT`, `HALO_CLIENT_ID`, `HALO_CLIENT_SECRET` och `HALO_TEMPLATE_ID`. Då är fälten låsta i webben.
 
