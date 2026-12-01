@@ -114,3 +114,68 @@ def to_markdown_zip(servers, lang="sv", info=None, show_software=True, show_all_
             z.writestr(f"{m.tr(lang, 'artiklar', 'articles')}/{safe(s['name'])}.md",
                        server_article(s, lang, info, **kw))
     return buf.getvalue()
+
+
+# =============================================================================
+# HTML, för HaloPSA (skickas tillsammans med Markdown, så att artikeln ser rätt ut
+# oavsett vilken editor artikeln har)
+# =============================================================================
+
+def _h(v):
+    from html import escape
+    return escape("" if v is None else str(v)).replace("\n", "<br>")
+
+
+def html_table(cols, rows, head=True):
+    out = ['<table style="border-collapse:collapse">']
+    if head:
+        out.append("<thead><tr>" + "".join(
+            f'<th style="text-align:left;border-bottom:1px solid #ccc;padding:3px 8px">{_h(c)}</th>' for c in cols)
+            + "</tr></thead>")
+    out.append("<tbody>")
+    for r in rows:
+        out.append("<tr>" + "".join(f'<td style="padding:3px 8px;vertical-align:top">{_h(v)}</td>' for v in r)
+                   + "</tr>")
+    out.append("</tbody></table>")
+    return "".join(out)
+
+
+def render_html(blocks, lang, shift=0):
+    out = []
+    for b in blocks:
+        k = b["t"]
+        if k in ("h1", "h2", "h3"):
+            level = min(6, max(1, int(k[1]) + shift))
+            out.append(f"<h{level}>{_h(b['text'])}</h{level}>")
+        elif k == "p":
+            out.append(f"<p><em>{_h(b['text'])}</em></p>" if b.get("cls") == "note" else f"<p>{_h(b['text'])}</p>")
+        elif k == "kv":
+            if b["pairs"]:
+                out.append(html_table(["", ""], b["pairs"], head=False))
+        elif k == "table":
+            out.append(html_table(b["cols"], b["rows"]) if b["rows"] else f"<p><em>{_h(b['empty'])}</em></p>")
+    return "\n".join(out)
+
+
+def server_article_blocks(s, lang, info, show_software=True, show_all_features=True):
+    """Blocken för en serverartikel utan rubriken med servernamnet, eftersom HaloPSA har titeln i ett eget fält."""
+    d = D.Doc(lang, info)
+    D.server_section(d, s, show_software, show_all_features, top=1)
+    blocks = [b for b in d.blocks if not (b["t"] == "h1" and b["text"] == s["name"])]
+    t = d.t
+    where = ", ".join(x for x in (info.get("customer"), info.get("system")) if x)
+    foot = t(f"Insamlat {s['meta']['collected']} med {D.PRODUCT}", f"Collected {s['meta']['collected']} with {D.PRODUCT}")
+    foot += f". {t('Miljö', 'Environment')}: {where}." if where else "."
+    blocks.append({"t": "p", "text": foot, "cls": "note"})
+    return blocks
+
+
+def overview_article_blocks(servers, lang, info, **kw):
+    d = D.build_doc(servers, lang, info, **kw)
+    blocks = []
+    for b in d.blocks:
+        if b["t"] == "pagebreak":
+            break
+        if b["t"] != "toc":
+            blocks.append(b)
+    return blocks

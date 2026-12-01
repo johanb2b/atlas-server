@@ -281,6 +281,7 @@ async function showEnv(id) {
     try { await api(`api/envs/${id}`, { method: "DELETE" }); location.hash = "#/"; }
     catch (e) { setStatus($("#env-status", view), e.message, "error"); }
   });
+  haloEnv(view, id);
   logoControl(`api/envs/${id}/logo`, $("#env-logo", view), $("#env-logo-input", view), $("#env-logo-del", view), env.logo, $("#env-status", view));
 
   render();
@@ -415,6 +416,7 @@ async function showSettings() {
     } catch (e) { setStatus($("#partner-status", view), e.message, "error"); }
   });
   logoControl("api/logo/partner", $("#partner-logo", view), $("#partner-logo-input", view), $("#partner-logo-del", view), s.partner_logo, $("#partner-status", view));
+  await haloSettings(view);
   const pw = $("#pw-form", view);
   pw.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -424,6 +426,122 @@ async function showSettings() {
       setStatus($("#pw-status", view), L("Lösenordet är bytt.", "The password is changed."), "ok");
     } catch (e) { setStatus($("#pw-status", view), e.message, "error"); }
   });
+}
+
+// ---------------------------------------------------------------------------
+// HaloPSA
+// ---------------------------------------------------------------------------
+
+async function haloSettings(view) {
+  const f = $("#halo-form", view);
+  const status = $("#halo-status", view);
+  function fill(s) {
+    for (const k of ["url", "tenant", "client_id", "scope", "template_id"]) {
+      f[k].value = s[k] || "";
+      f[k].disabled = (s.locked || []).includes(k);
+    }
+    f.client_secret.value = "";
+    f.client_secret.disabled = (s.locked || []).includes("client_secret");
+    f.client_secret.placeholder = s.has_secret ? L("Sparad, fyll i för att byta", "Saved, fill in to change") : "";
+    $("#halo-secret-hint", view).textContent = (s.locked || []).length
+      ? L("Fält som är låsta kommer från miljövariabler (HALO_URL, HALO_CLIENT_ID, HALO_CLIENT_SECRET och så vidare).",
+        "Locked fields come from environment variables (HALO_URL, HALO_CLIENT_ID, HALO_CLIENT_SECRET and so on).")
+      : L("Hemligheten sparas i datavolymen och visas aldrig igen i webben.", "The secret is stored in the data volume and is never shown in the web again.");
+    $("#halo-clear", view).hidden = !s.has_secret || (s.locked || []).includes("client_secret");
+    const tp = s.template || {};
+    $("#halo-template-hint", view).textContent = tp.name
+      ? L(`Mallen är inläst: ${tp.name} (${tp.checked}).`, `The template is read: ${tp.name} (${tp.checked}).`)
+        + (tp.has_client_access ? "" : L(" Mallen har ingen tillåten kund, så artiklarna begränsas inte till kunden.", " The template has no allowed customer, so the articles are not restricted to the customer."))
+      : (s.template_id ? L("Mallen läses in när du sparar och testar.", "The template is read when you save and test.") : "");
+  }
+  fill(await api("api/halo/settings"));
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setStatus(status, L("Testar anslutningen …", "Testing the connection …"));
+    try {
+      const b = { test: true };
+      for (const k of ["url", "tenant", "client_id", "scope", "template_id", "client_secret"]) if (!f[k].disabled) b[k] = f[k].value;
+      if (!b.client_secret) delete b.client_secret;
+      const s = await api("api/halo/settings", { method: "PUT", body: b });
+      fill(s);
+      if (s.test_error) setStatus(status, s.test_error, "error");
+      else if (s.test_ok) setStatus(status, L("Sparat. Anslutningen till HaloPSA fungerar.", "Saved. The connection to HaloPSA works."), "ok");
+      else setStatus(status, L("Sparat. Fyll i adress, Client ID och Client Secret för att testa.", "Saved. Fill in address, Client ID and Client Secret to test."), "ok");
+    } catch (e) { setStatus(status, e.message, "error"); }
+  });
+  $("#halo-clear", view).addEventListener("click", async () => {
+    fill(await api("api/halo/settings", { method: "PUT", body: { clear_secret: true } }));
+    setStatus(status, L("Hemligheten är borttagen.", "The secret is removed."), "ok");
+  });
+}
+
+async function haloEnv(view, id) {
+  const card = $("#halo-card", view);
+  let state = null;
+  let client = null;
+  const list = $("#halo-client-list", view);
+  const search = $("#halo-client-search", view);
+  async function load() {
+    state = await api(`api/envs/${id}/halo`);
+    const ok = state.settings.configured;
+    $("#halo-missing", view).hidden = ok;
+    $("#halo-body", view).hidden = !ok;
+    client = state.client;
+    showClient();
+    const t = $("#halo-articles", view);
+    table(t, [{ label: "" }, { label: L("Artikel", "Article") }, { label: L("Titel i HaloPSA", "Title in HaloPSA") }, { label: L("Publicerad", "Published") }],
+      state.articles.map((a) => [
+        el("input", { type: "checkbox", "data-key": a.key, checked: true, "aria-label": a.server || L("Översikt", "Overview") }),
+        a.server || L("Översikt", "Overview"),
+        el("input", { class: "title-input", "data-title": a.key, value: a.title, maxlength: "250" }),
+        a.article_id ? `${a.published} (id ${a.article_id})` : "",
+      ]));
+    for (const td of $$("tbody tr td:first-child", t)) td.className = "check";
+  }
+  function showClient() {
+    $("#halo-client-chosen", view).textContent = client
+      ? L(`Vald kund: ${client.name}. Sök för att byta.`, `Chosen customer: ${client.name}. Search to change.`)
+      : L("Ingen kund vald.", "No customer chosen.");
+  }
+  let timer = null;
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    const q = search.value.trim();
+    if (q.length < 2) { list.hidden = true; return; }
+    timer = setTimeout(async () => {
+      try {
+        const r = await api(`api/halo/clients?search=${encodeURIComponent(q)}`);
+        list.replaceChildren(...(r.clients.length ? r.clients.map((c) => el("li", {}, el("button", { type: "button", text: c.name, onclick: () => {
+          client = c; list.hidden = true; search.value = ""; showClient();
+        } }))) : [el("li", { class: "empty", text: L("Ingen kund hittades.", "No customer found.") })]));
+        list.hidden = false;
+      } catch (e) {
+        list.replaceChildren(el("li", { class: "empty", text: e.message }));
+        list.hidden = false;
+      }
+    }, 300);
+  });
+  $("#halo-publish", view).addEventListener("click", async () => {
+    const status = $("#halo-pub-status", view);
+    if (!client) { setStatus(status, L("Välj en kund först.", "Choose a customer first."), "error"); return; }
+    const articles = $$("[data-key]", view).map((c) => ({ key: c.dataset.key, publish: c.checked,
+      title: $(`[data-title="${CSS.escape(c.dataset.key)}"]`, view).value }));
+    const btn = $("#halo-publish", view);
+    btn.disabled = true;
+    setStatus(status, L("Publicerar …", "Publishing …"));
+    try {
+      const r = await api(`api/envs/${id}/halo/publish?lang=${$("#doc-lang", view).value}`, { method: "POST", body: { client, articles } });
+      const out = $("#halo-result", view);
+      out.replaceChildren(...r.results.map((x) => el("li", {}, el("span", { class: `dot ${x.ok ? "dot-ok" : "dot-crit"}` }), el("b", { text: x.title }),
+        el("span", { text: x.ok ? (x.updated ? L(`Uppdaterad, id ${x.id}.`, `Updated, id ${x.id}.`) : L(`Skapad, id ${x.id}.`, `Created, id ${x.id}.`)) : x.error }))));
+      out.hidden = false;
+      const bad = r.results.filter((x) => !x.ok).length;
+      setStatus(status, bad ? L(`${bad} artiklar misslyckades.`, `${bad} articles failed.`) : L("Klart.", "Done."), bad ? "error" : "ok");
+      await load();
+    } catch (e) { setStatus(status, e.message, "error"); }
+    finally { btn.disabled = false; }
+  });
+  card.addEventListener("toggle", () => { if (card.open && !state) load().catch((e) => setStatus($("#halo-pub-status", view), e.message, "error")); });
 }
 
 // ---------------------------------------------------------------------------

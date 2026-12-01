@@ -40,6 +40,14 @@ Antaganden: rollen i titeln är serverns beskrivning från webben, annars tillag
 - [x] Zip med hela dokumentet, översikt och en artikel per server, i webben och på kommandoraden. Byggs från samma block som Word.
 - [ ] Kontrollera hur tabellerna ser ut i kunskapsbasen i HaloPSA. Renderar den inte Markdown kan en HTML-variant behövas.
 
+## Publicering i HaloPSA (Claude, klar 2026-12-01)
+
+- [x] Inställningar för HaloPSA i webben, med test av anslutningen och inläsning av mallartikeln.
+- [x] Kundsök, egna titlar och publicering av översikt och en artikel per server. Ny publicering uppdaterar samma artiklar.
+- [x] Simulator i `tests/mock_halo.py` och test i röktestet.
+- [ ] Kontrollera mot riktig HaloPSA (Johan): att editorn blir Markdown, att kundåtkomsten blir rätt och att tabellerna visas. Strukturen i `kbentryclientaccess` i simulatorn är påhittad och ska bytas mot den från en riktig mallartikel.
+- [ ] Koppla artikeln till serverns asset i HaloPSA (`devices` i artikeln), om servrarna finns som assets.
+
 ## Fas 2: Kontroll mot riktiga servrar (Johan, sedan Claude)
 
 - [ ] Kör insamlaren lokalt på en ny Windows Server 2022 eller 2025 och importera filen.

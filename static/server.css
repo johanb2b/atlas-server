@@ -53,3 +53,10 @@ pre.code { background: var(--bezel); color: var(--bezel-text); font: 12.5px/1.6 
   .env-layout { grid-template-columns: 1fr; }
 }
 .table-block > h2 { margin-bottom: 10px; }
+.pick-list { list-style: none; margin: -6px 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); max-height: 240px; overflow-y: auto; }
+.pick-list li button { display: block; width: 100%; text-align: left; padding: 7px 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; border-radius: 6px; cursor: pointer; }
+.pick-list li button:hover, .pick-list li button:focus-visible { background: var(--accent-soft); outline: none; }
+.pick-list li.empty { padding: 7px 10px; color: var(--muted); font-size: 13.5px; }
+table.data input.title-input { width: 100%; min-width: 320px; height: 34px; font-size: 13.5px; }
+table.data td.check { width: 36px; text-align: center; }
+#halo-card { margin-bottom: 10px; }

@@ -8,6 +8,7 @@ Dokumentation av Windows Server-miljöer. Ett PowerShell-skript läser av servra
 | **Webb i Docker** | Miljöer per kund, import maskin för maskin (JSON eller zip), en sida per server, beskrivning och ansvarig, logotyper och export. |
 | **Word** | Försättsblad med dokumentstyrning, översikt, iakttagelser, en sida per server och en bilaga om insamlingen. |
 | **Markdown** | Zip med hela dokumentet, en översiktsartikel och en artikel per server, till exempel för kunskapsbasen i HaloPSA. |
+| **HaloPSA** | Publicerar översikten och en artikel per server direkt i kunskapsbasen, med vald kund och egna titlar. Uppdaterar samma artiklar nästa gång. |
 | **KeePass** | KeePass XML (2.x) med en post per server: titel med namn, FQDN och roll, IP som URL, roller och tjänster i anteckningarna. Importeras under Arkiv, Importera. |
 | **Excel** | Servrar, nätverk, roller och funktioner, tilläggstjänster, alla tjänster, program, diskar, utdelningar, iakttagelser och insamling. |
 
@@ -52,6 +53,15 @@ Skapa en miljö, släpp JSON-filerna eller en zip av `output` på importytan och
 pip install -r requirements.txt
 python atlas_server_cli.py build output/ --customer "Exempel AB" --environment Produktion
 ```
+
+## HaloPSA
+
+1. Skapa en API-applikation i HaloPSA under **Configuration, Integrations, Halo API**: autentisering Client Credentials, en agent med åtkomst till kunder och kunskapsbasen, och behörighet att läsa kunder och läsa och ändra kunskapsbasen.
+2. Skapa en **mallartikel** i kunskapsbasen: editorn Markdown, de team och den FAQ-lista artiklarna ska ha, och en tillåten kund (vilken som helst). Notera artikelns id.
+3. Fyll i adress, tenant (bara Halo i molnet), Client ID, Client Secret och mallens id under **Inställningar** i Atlas Server och klicka på **Spara och testa**.
+4. Öppna miljön, välj **Publicera i HaloPSA**, sök fram kunden, justera titlarna och publicera.
+
+Hemligheten kan också anges med miljövariablerna `HALO_URL`, `HALO_TENANT`, `HALO_CLIENT_ID`, `HALO_CLIENT_SECRET` och `HALO_TEMPLATE_ID`. Då är fälten låsta i webben.
 
 ## Tjänster utöver standard
 
