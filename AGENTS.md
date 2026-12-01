@@ -17,6 +17,8 @@ Atlas Server dokumenterar kunders Windows Server-miljöer. Det är ett syskon ti
 
 * **Insamlaren bara läser:** Get-CimInstance, Get-WindowsFeature, Get-ItemProperty och liknande. Inga Set-, Remove-, Install-, Enable- eller Disable-cmdlets (undantag: Remove-TypeData, som bara gäller den egna PowerShell-sessionen), och aldrig `Win32_Product` (kan starta en reparation av MSI-paket). Röktestet kontrollerar detta.
 * **Lösenord sparas aldrig.** `-AskCredential` håller kontot i minnet.
+* **HaloPSA (beslutat av Johan 2026-12-01):** inställningarna finns i webben. Client Secret sparas i `halo.json` i datavolymen med rättigheten 600, eller i miljövariabeln `HALO_CLIENT_SECRET`. Den skickas aldrig till webbläsaren och skrivs aldrig i loggar eller felmeddelanden. Token hålls bara i minnet, högst en timme.
+* **Anrop mot HaloPSA:** `GET /api/authinfo`, token, `GET /api/Client`, `GET /api/KBArticle/{id}` och `POST /api/KBArticle`. Inga andra skrivande anrop. Fält som inte är dokumenterade gissas inte: värden och struktur kopieras från mallartikeln.
 * Insamlaren ska fungera i Windows PowerShell 5.1 och sparas som UTF-8 med BOM och CRLF.
 * Kör aldrig nedladdade program i utvecklingsmiljön.
 

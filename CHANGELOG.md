@@ -4,6 +4,7 @@
 
 ### Nytt
 
+* Publicering i kunskapsbasen i HaloPSA via API:t. HaloPSA ställs in under Inställningar (adress, tenant, Client ID, Client Secret och en mallartikel). I miljön söker man fram kunden i HaloPSA, sätter titel per artikel och publicerar en översikt och en artikel per server. Editor, team, FAQ-lista och kundåtkomst kopieras från mallartikeln. En ny publicering uppdaterar samma artiklar.
 * Export till Markdown, till exempel för kunskapsbasen i HaloPSA: en zip med hela dokumentet i en fil, en översiktsartikel och en artikel per server med servernamnet som rubrik. Samma innehåll som Word. Knappen Markdown i miljön, eller `--markdown` på kommandoraden.
 * Export till KeePass XML (2.x): en grupp per miljö och en post per server. Titel är namn, FQDN och roll, URL är IP-adressen, anteckningarna har Windows, nätverk, roller och tjänster, och ikonen är server (3). Samma server får samma UUID, så en ny import uppdaterar posten. Knappen KeePass i miljön, eller `--keepass` på kommandoraden.
 * Första versionen av Atlas Server, dokumentation av Windows Server-miljöer.

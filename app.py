@@ -33,6 +33,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, redirect, request, send_file
 
+import halo
 import server_docx
 import server_keepass
 import server_markdown
@@ -710,6 +711,143 @@ def export(eid, kind):
     else:
         return err(T("Okänt format.", "Unknown format."), 404)
     return send_file(io.BytesIO(data), mimetype=mime, as_attachment=True, download_name=name)
+
+
+# =============================================================================
+# HaloPSA: artiklar i kunskapsbasen
+# =============================================================================
+
+HALO = halo.Settings(DATA / "halo.json")
+
+
+def halo_err(e):
+    return err(e.text(ui_lang()), 502 if e.status is None or e.status >= 500 else 400)
+
+
+@app.get("/api/halo/settings")
+def halo_settings():
+    return jsonify(HALO.public())
+
+
+@app.put("/api/halo/settings")
+def put_halo_settings():
+    b = body()
+    HALO.save(b)
+    s = HALO.load()
+    if b.get("test") and halo.configured(s):
+        try:
+            h = halo.Halo(s)
+            h.token()
+            if s["template_id"]:
+                HALO.save({}, template=halo.read_template(h, s["template_id"]))
+        except halo.HaloError as e:
+            return jsonify(dict(HALO.public(), test_error=e.text(ui_lang())))
+        return jsonify(dict(HALO.public(), test_ok=True))
+    return jsonify(HALO.public())
+
+
+@app.get("/api/halo/clients")
+def halo_clients():
+    q = clean_text(request.args.get("search"), 80)
+    try:
+        return jsonify(clients=halo.Halo(HALO.load()).clients(q))
+    except halo.HaloError as e:
+        return halo_err(e)
+
+
+def halo_titles(servers, lang, env):
+    """Förslag på titlar: samma som i KeePass, och en för översikten."""
+    name = ", ".join(x for x in (env.get("customer"), env.get("name")) if x)
+    out = [{"key": "_overview", "server": "", "default": T(f"Serveröversikt: {name}", f"Server overview: {name}")}]
+    for s in model.sort_servers(servers):
+        out.append({"key": s["name"], "server": s["name"], "default": server_keepass.title(s, lang)})
+    return out
+
+
+@app.get("/api/envs/<eid>/halo")
+def env_halo(eid):
+    p = env_dir(eid)
+    if not p:
+        return err(T("Miljön finns inte.", "The environment does not exist."), 404)
+    env = read_json(p / "env.json", {})
+    state = read_json(p / "halo.json", {})
+    saved = state.get("articles") or {}
+    rows = []
+    for r in halo_titles(built_servers(p, env, ui_lang()), ui_lang(), env):
+        old = saved.get(r["key"]) or {}
+        rows.append(dict(r, title=old.get("title") or r["default"], article_id=old.get("id"),
+                         published=old.get("published", "")))
+    return jsonify(client=state.get("client"), articles=rows, settings=HALO.public())
+
+
+@app.post("/api/envs/<eid>/halo/publish")
+def env_halo_publish(eid):
+    p = env_dir(eid)
+    if not p:
+        return err(T("Miljön finns inte.", "The environment does not exist."), 404)
+    b = body()
+    c = b.get("client") if isinstance(b.get("client"), dict) else None
+    if not c or not str(c.get("id", "")).isdigit():
+        return err(T("Välj en kund i HaloPSA.", "Choose a customer in HaloPSA."))
+    client = {"id": int(c["id"]), "name": clean_text(c.get("name"), 200)}
+    wanted = {str(a.get("key")): clean_text(a.get("title"), 250) for a in b.get("articles") or []
+              if isinstance(a, dict) and a.get("publish")}
+    if not wanted:
+        return err(T("Välj minst en artikel.", "Choose at least one article."))
+    if any(not t for t in wanted.values()):
+        return err(T("Alla valda artiklar måste ha en titel.", "All chosen articles need a title."))
+    s = HALO.load()
+    tpl = s.get("template") or {}
+    if not tpl:
+        return err(T("Läs in mallartikeln under Inställningar först, så att editor, team och kundåtkomst blir rätt.",
+                     "Read the template article under Settings first, so that editor, team and customer access are right."))
+    lang = request.args.get("lang") if request.args.get("lang") in model.LANGS else ui_lang()
+    env = read_json(p / "env.json", {})
+    servers = {x["name"]: x for x in built_servers(p, env, lang)}
+    opts = {"show_software": env.get("show_software", True), "show_all_features": env.get("show_all_features", True)}
+    info_ = server_docx.default_info(lang, customer=env.get("customer"), system=env.get("name"))
+    state = read_json(p / "halo.json", {})
+    saved = state.get("articles") or {}
+    same_client = (state.get("client") or {}).get("id") == client["id"]
+    tags = ", ".join(x for x in ("Atlas Server", env.get("customer"), env.get("name")) if x)
+    payload, keys = [], []
+    for key, title in wanted.items():
+        if key == "_overview":
+            blocks = server_markdown.overview_article_blocks(list(servers.values()), lang, info_, **opts)
+        elif key in servers:
+            blocks = server_markdown.server_article_blocks(servers[key], lang, info_, **opts)
+        else:
+            continue
+        old_id = (saved.get(key) or {}).get("id") if same_client else None
+        payload.append(halo.article_payload(
+            tpl, title, server_markdown.render(blocks, lang), server_markdown.render_html(blocks, lang),
+            client, tags, aid=old_id))
+        keys.append(key)
+    try:
+        h = halo.Halo(s)
+        results = []
+        # En i taget, så att ett fel på en artikel inte stoppar de andra och id kan knytas till rätt server.
+        for key, art in zip(keys, payload):
+            try:
+                r = h.save_articles([art])
+                aid = (r[0] or {}).get("id") if r else None
+                saved[key] = {"id": aid, "title": art["name"], "published": time.strftime("%Y-%m-%d %H:%M")}
+                results.append({"key": key, "ok": bool(aid), "id": aid, "updated": bool(art.get("id")),
+                                "title": art["name"]})
+            except halo.HaloError as e:
+                if e.status == 404 and art.get("id"):
+                    # Artikeln har tagits bort i HaloPSA: skapa en ny.
+                    art.pop("id")
+                    r = h.save_articles([art])
+                    aid = (r[0] or {}).get("id") if r else None
+                    saved[key] = {"id": aid, "title": art["name"], "published": time.strftime("%Y-%m-%d %H:%M")}
+                    results.append({"key": key, "ok": bool(aid), "id": aid, "updated": False, "title": art["name"]})
+                else:
+                    results.append({"key": key, "ok": False, "title": art["name"], "error": e.text(ui_lang())})
+    except halo.HaloError as e:
+        return halo_err(e)
+    write_json(p / "halo.json", {"client": client, "articles": saved})
+    return jsonify(results=results, url=s["url"])
 
 
 @app.get("/api/collector")

@@ -16,6 +16,7 @@ from xml.dom import minidom
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
 DATA = ROOT / "tests" / "data"
 TMP = Path(tempfile.mkdtemp(prefix="atlas-server-test-"))
 os.environ["ATLAS_SERVER_DATA"] = str(TMP / "data")
@@ -185,6 +186,60 @@ check(ov.startswith("# Serveröversikt: Exempel AB, Produktion") and "## Översi
       and "\n### Servrar\n" in ov, "översiktsartikeln slutar före serveravsnitten")
 lines = [ln for ln in dc_md.splitlines() if ln.startswith("|")]
 check(all(ln.count("|") - ln.count("\\|") == lines[0].count("|") for ln in lines[:2]), "tabellerna är hela")
+# --- HaloPSA mot simulatorn ---------------------------------------------------
+from mock_halo import MockHalo, CLIENT_ID, SECRET  # noqa: E402
+mh = MockHalo().start()
+r = c.get(f"/api/envs/{eid}/halo")
+check(r.status_code == 200 and not r.get_json()["settings"]["configured"], "HaloPSA är inte inställt från början")
+check(c.get("/api/halo/clients?search=ex").status_code in (400, 502), "kundsök utan inställningar ger fel")
+r = c.put("/api/halo/settings", json={"url": mh.url, "client_id": CLIENT_ID, "client_secret": "fel", "test": True},
+          headers=H)
+check("test_error" in r.get_json() and "fel" not in json.dumps(r.get_json()).replace("test_error", ""),
+      "fel hemlighet ger ett tydligt fel utan att hemligheten visas")
+r = c.put("/api/halo/settings", json={"client_secret": SECRET, "template_id": "900", "test": True}, headers=H)
+pub = r.get_json()
+check(pub.get("test_ok") and pub["has_secret"] and "client_secret" not in pub and SECRET not in json.dumps(pub),
+      "rätt hemlighet fungerar och skickas aldrig till webbläsaren")
+check(pub["template"]["name"] == "Mall för Atlas Server" and pub["template"]["has_client_access"], "mallartikeln läses in")
+check(oct((TMP / "data" / "halo.json").stat().st_mode)[-3:] == "600", "halo.json är bara läsbar för appen")
+r = c.get("/api/halo/clients?search=exempel")
+check([x["name"] for x in r.get_json()["clients"]] == ["Exempel AB", "Exempel Bygg AB"], "kundsök i HaloPSA")
+arts = c.get(f"/api/envs/{eid}/halo").get_json()["articles"]
+check([a["key"] for a in arts] == ["_overview", "APP01", "DC01", "FS01"]
+      and arts[2]["title"] == "DC01: dc01.exempel.local Domänkontrollant", "artiklar med föreslagna titlar")
+sel = [{"key": a["key"], "title": a["title"], "publish": a["key"] in ("_overview", "DC01")} for a in arts]
+sel[2]["title"] = "DC01 Domänkontrollant"
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
+           headers=H)
+res = r.get_json()["results"]
+check(r.status_code == 200 and len(res) == 2 and all(x["ok"] and not x["updated"] for x in res), "två artiklar skapas")
+dc_post = [p for p in mh.posts if p["name"] == "DC01 Domänkontrollant"][0]
+check(dc_post["editor_type"] == 2 and dc_post["teams"] == [{"id": 3, "name": "Servicedesk"}]
+      and dc_post["faqlists"] == [{"id": 7, "name": "Servrar"}], "editor, team och FAQ-lista kopieras från mallen")
+check(dc_post["kbentryclientaccess"] == [{"area_id": 12, "area_name": "Exempel AB"}] and dc_post["showforall"] is False,
+      "kundåtkomsten byts till vald kund")
+check("## Nätverk och DNS" in dc_post["description_markdown"] and "<h2>Nätverk och DNS</h2>" in dc_post["description_html"]
+      and not dc_post["description_markdown"].startswith("# DC01"), "artikeln har Markdown och HTML utan dubbel titel")
+check("Atlas Server" in dc_post["tag_string"] and dc_post["next_review_date"] > "2027", "taggar och granskningsdatum")
+first_id = res[1]["id"]
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
+           headers=H)
+res2 = r.get_json()["results"]
+check(all(x["updated"] for x in res2) and res2[1]["id"] == first_id and len(mh.articles) == 3,
+      "ny publicering uppdaterar samma artiklar")
+del mh.articles[first_id]
+r = c.post(f"/api/envs/{eid}/halo/publish?lang=sv", json={"client": {"id": 12, "name": "Exempel AB"}, "articles": sel},
+           headers=H)
+check(r.get_json()["results"][1]["ok"] and r.get_json()["results"][1]["id"] != first_id,
+      "borttagen artikel i HaloPSA skapas på nytt")
+arts = c.get(f"/api/envs/{eid}/halo").get_json()
+check(arts["client"]["name"] == "Exempel AB" and arts["articles"][2]["title"] == "DC01 Domänkontrollant",
+      "vald kund och egna titlar sparas")
+check(mh.token_calls == 2, "token återanvänds i stället för att hämtas vid varje anrop")
+r = c.post(f"/api/envs/{eid}/halo/publish", json={"articles": sel}, headers=H)
+check(r.status_code == 400, "publicering utan kund nekas")
+mh.stop()
+
 r = c.get(f"/api/envs/{eid}/export/zip")
 with zipfile.ZipFile(io.BytesIO(r.data)) as z:
     check(len(z.namelist()) == 3, "zip med insamlade filer")

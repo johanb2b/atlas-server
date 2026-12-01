@@ -124,6 +124,23 @@
     <ul class="obs" id="obs-list"></ul>
   </div>
 
+  <details class="card settings-card env-settings" id="halo-card">
+    <summary><h2 data-en="Publish to HaloPSA">Publicera i HaloPSA</h2></summary>
+    <p class="hint" id="halo-missing" hidden data-en="HaloPSA is not set up yet. Enter the API details under Settings.">HaloPSA är inte inställt än. Ange API-uppgifterna under Inställningar.</p>
+    <div id="halo-body">
+      <label class="field"><span data-en="Customer in HaloPSA">Kund i HaloPSA</span>
+        <input type="search" id="halo-client-search" placeholder="Sök kund" data-en-placeholder="Search customer" autocomplete="off"></label>
+      <ul class="pick-list" id="halo-client-list" hidden></ul>
+      <p class="hint" id="halo-client-chosen"></p>
+      <div class="table-scroll"><table class="data" id="halo-articles"></table></div>
+      <div class="actions">
+        <button class="btn primary" type="button" id="halo-publish" data-en="Publish">Publicera</button>
+        <p class="status" id="halo-pub-status" role="status"></p>
+      </div>
+      <ul class="import-result" id="halo-result" hidden></ul>
+    </div>
+  </details>
+
   <details class="card settings-card env-settings">
     <summary><h2 data-en="Document and environment settings">Dokument och inställningar för miljön</h2></summary>
     <form id="env-form" autocomplete="off" novalidate>
@@ -228,6 +245,28 @@ Collect-AtlasServer.cmd -ComputerListFile servrar.txt -AskCredential</pre>
       <div class="logo-line"><img id="partner-logo" alt="" hidden><input type="file" id="partner-logo-input" accept="image/png,image/jpeg"><button class="link danger" type="button" id="partner-logo-del" hidden data-en="Remove">Ta bort</button></div>
     </div>
     <div class="actions"><button class="btn primary" type="submit" data-en="Save">Spara</button><p class="status" id="partner-status" role="status"></p></div>
+  </form>
+  <form class="card settings-card" id="halo-form" autocomplete="off" novalidate>
+    <h2>HaloPSA</h2>
+    <p class="hint" data-en="Publishes the documentation as knowledge base articles. Create an API application in HaloPSA under Configuration, Integrations, Halo API, with Client Credentials and access to customers and the knowledge base.">Publicerar dokumentationen som artiklar i kunskapsbasen. Skapa en API-applikation i HaloPSA under Configuration, Integrations, Halo API, med Client Credentials och åtkomst till kunder och kunskapsbasen.</p>
+    <label class="field"><span data-en="Address">Adress</span><input name="url" maxlength="300" placeholder="https://exempel.halopsa.com" spellcheck="false"></label>
+    <div class="field-row">
+      <label class="field"><span data-en="Tenant (hosted Halo only)">Tenant (bara Halo i molnet)</span><input name="tenant" maxlength="100" spellcheck="false"></label>
+      <label class="field field-narrow"><span>Scope</span><input name="scope" maxlength="200" placeholder="all" spellcheck="false"></label>
+    </div>
+    <div class="field-row">
+      <label class="field"><span>Client ID</span><input name="client_id" maxlength="300" spellcheck="false" autocomplete="off"></label>
+      <label class="field"><span>Client Secret</span><input name="client_secret" type="password" maxlength="500" autocomplete="new-password"></label>
+    </div>
+    <p class="hint" id="halo-secret-hint"></p>
+    <label class="field field-narrow"><span data-en="Template article (ID)">Mallartikel (id)</span><input name="template_id" maxlength="12" inputmode="numeric"></label>
+    <p class="hint" data-en="Create an article in HaloPSA with the Markdown editor, the teams and FAQ list you want, and one allowed customer. Atlas Server copies those settings to every article it creates and replaces the customer.">Skapa en artikel i HaloPSA med editorn Markdown, de team och den FAQ-lista ni vill ha, och en tillåten kund. Atlas Server kopierar de inställningarna till varje artikel den skapar och byter kunden.</p>
+    <p class="hint" id="halo-template-hint"></p>
+    <div class="actions">
+      <button class="btn primary" type="submit" data-en="Save and test">Spara och testa</button>
+      <button class="link danger" type="button" id="halo-clear" data-en="Remove secret">Ta bort hemligheten</button>
+      <p class="status" id="halo-status" role="status"></p>
+    </div>
   </form>
   <form class="card settings-card" id="pw-form" autocomplete="off" novalidate>
     <h2 data-en="Change password">Byt lösenord</h2>
